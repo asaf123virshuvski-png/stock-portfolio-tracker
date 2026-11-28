@@ -137,7 +137,7 @@ if (S.fxAuto === undefined) S.fxAuto = true;
 const TAX = 0.25; // capital-gains tax; after-tax = gain (or loss) × 0.75
 // Total net profit so far: profit after tax plus dividends, in money and as % of cost
 const holdNet = p => (p.qty > 0 ? p.unreal * (1 - TAX) : 0) + (p.div || 0);
-const saleNet = x => x.profit * (1 - TAX) + (x.div || 0);
+const saleNet = x => x.profit * (1 - TAX) + (x.div || 0) - (x.xfee || 0); // extra fees typed by the user come off the net
 // colour tier for a net-profit ratio: ±0-5%, 5-15%, 15-30%, 30%+
 const tier = r => r == null || !isFinite(r) || Math.abs(r) < 1e-9 ? '' : (r > 0 ? 't-g' : 't-r') + (Math.abs(r) >= .30 ? 4 : Math.abs(r) >= .15 ? 3 : Math.abs(r) >= .05 ? 2 : 1);
 const totalCell = (v, base, cur) => `<td class="num total ${cls(v)} ${base > 0 ? tier(v / base) : ''}">${fmtSigned(v, cur)}<div class="p">${base > 0 ? pct(v / base) : '—'}</div></td>`;
@@ -262,7 +262,7 @@ function compute(){
       const avg = t.qty > 0 ? removed / t.qty : 0;
       const profit = t.qty*t.price - (t.fee||0) - removed;
       p.realized += profit;
-      sales.push({id:t.id, date:t.date, sym:t.sym, qty:t.qty, price:t.price, fee:t.fee||0, avg, cost:removed, profit, pct: removed > 0 ? profit/removed : null, div: t.div || 0});
+      sales.push({id:t.id, date:t.date, sym:t.sym, qty:t.qty, price:t.price, fee:t.fee||0, avg, cost:removed, profit, pct: removed > 0 ? profit/removed : null, div: t.div || 0, xfee: t.xfee || 0});
       p.cost -= removed; p.qty -= t.qty;
       if (Math.abs(p.qty) < 1e-9){ p.qty = 0; p.cost = 0; p.lots = []; }
     } else if (t.type === 'dividend'){ p.div += t.amount; }
@@ -364,8 +364,8 @@ function render(keepForm){
 
   // One row per symbol: sums and weighted averages of all its sales; click the symbol to see each sale.
   const groups = Object.values(sales.reduce((m, x) => {
-    const g = m[x.sym] ||= {sym:x.sym, name:x.name, cur:x.cur, now:x.now, items:[], qty:0, cost:0, gross:0, fee:0, profit:0, div:0, date:''};
-    g.items.push(x); g.qty += x.qty; g.cost += x.cost; g.gross += x.qty*x.price; g.fee += x.fee; g.profit += x.profit; g.div += x.div || 0;
+    const g = m[x.sym] ||= {sym:x.sym, name:x.name, cur:x.cur, now:x.now, items:[], qty:0, cost:0, gross:0, fee:0, profit:0, div:0, xfee:0, date:''};
+    g.items.push(x); g.qty += x.qty; g.cost += x.cost; g.gross += x.qty*x.price; g.fee += x.fee; g.profit += x.profit; g.div += x.div || 0; g.xfee += x.xfee || 0;
     if (x.date > g.date) g.date = x.date;
     return m;
   }, {})).map(g => Object.assign(g, {
@@ -375,10 +375,10 @@ function render(keepForm){
   const saleSorted = sortRows(groups.sort((a,b) => b.date.localeCompare(a.date)), 'sales', {
     date: x => x.date, sym: x => x.sym, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
     proceeds: x => toBase(x.proceeds, x.cur), profit: x => toBase(x.profit, x.cur), net: x => toBase(x.profit, x.cur), netpct: x => x.pct, pct: x => x.pct,
-    now: x => x.now, div: x => toBase(x.div, x.cur), total: x => toBase(saleNet(x), x.cur),
+    now: x => x.now, div: x => toBase(x.div, x.cur), xfee: x => toBase(x.xfee, x.cur), total: x => toBase(saleNet(x), x.cur),
   });
   const qtyTxt = q => q.toLocaleString('en-US',{maximumFractionDigits:4});
-  const saleCells = (s, divCell) => `
+  const saleCells = (s, divCell, feeCell) => `
       <td class="num">${qtyTxt(s.qty)}</td>
       <td class="num">${fmt(s.avg, s.cur)}</td>
       <td class="num">${fmt(s.price, s.cur)}</td>
@@ -389,21 +389,24 @@ function render(keepForm){
       <td class="num net ${cls(s.profit)}">${s.pct != null ? pct(s.pct * (1 - TAX)) : '—'}</td>
       <td class="num">${fmt(s.now, s.cur)}${s.now != null && s.price ? `<div class="nm ${cls(s.now - s.price)}">${pct(s.now/s.price - 1)} מאז</div>` : ''}</td>
       <td class="num">${divCell}</td>
+      <td class="num">${feeCell}</td>
       ${totalCell(saleNet(s), s.cost, s.cur)}`;
   const divInput = s => `<input class="divIn saleDivIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.div ? +s.div.toFixed(2) : ''}" placeholder="0" aria-label="דיבידנדים על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}">`;
+  const feeInput = s => `<input class="divIn feeIn saleFeeIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.xfee ? +s.xfee.toFixed(2) : ''}" placeholder="0" aria-label="עמלות על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}">`;
   const saleRows = saleSorted.map(g => {
     if (g.items.length === 1){
       const s = Object.assign({}, g.items[0], {proceeds: g.proceeds});
-      return `<tr><td>${esc(dmy(s.date))}</td><td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc(s.name)}</div></td>${saleCells(s, divInput(s))}</tr>`;
+      return `<tr><td>${esc(dmy(s.date))}</td><td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc(s.name)}</div></td>${saleCells(s, divInput(s), feeInput(s))}</tr>`;
     }
     const open = openSales.has(g.sym);
     const items = [...g.items].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
     return `<tr class="grp${open ? ' open' : ''}">
       <td>${esc(dmy(g.date))}<div class="nm">${g.items.length} מכירות</div></td>
       <td><button class="grpbtn" data-grp="${esc(g.sym)}" aria-expanded="${open}"><span class="car">${open ? '▾' : '◂'}</span> <span class="sym">${esc(g.sym)}</span></button><div class="nm">${esc(g.name)}</div></td>
-      ${saleCells(g, g.div ? fmt(g.div, g.cur) : '—')}
-    </tr>` + (open ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s))}</tr>`).join('') : '');
+      ${saleCells(g, g.div ? fmt(g.div, g.cur) : '—', g.xfee ? `<span class="down">-${fmt(g.xfee, g.cur)}</span>` : '—')}
+    </tr>` + (open ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>`).join('') : '');
   }).join('');
+  const salesFee = sales.reduce((a, s) => a + toBase(s.xfee, s.cur), 0);
   const salesDiv = sales.reduce((a, s) => a + toBase(s.div, s.cur), 0);
   const salesTotal = sales.reduce((a, s) => a + toBase(s.profit, s.cur), 0);
 
@@ -488,10 +491,10 @@ function render(keepForm){
     <div class="panel">
       <h2>מכירות ורווח שמומש</h2>
       ${sales.length ? `<div class="tablewrap"><table>
-        <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','pct','%')}${th('sales','net','רווח אחרי 25% מס')}${th('sales','netpct','% נטו')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}${th('sales','total','סה"כ רווח נטו')}</tr></thead>
+        <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','pct','%')}${th('sales','net','רווח אחרי 25% מס')}${th('sales','netpct','% נטו')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}${th('sales','xfee','עמלות')}${th('sales','total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${saleRows}</tbody>
-        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv, sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0), B)}</tr></tfoot>
-        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים לכל מכירה.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
+        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, B) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0), B)}</tr></tfoot>
+        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים ועמלות לכל מכירה. העמלות יורדות מהרווח הנטו.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
     </div>
 
     ${allocShown.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocShown)}</div>` : ''}
@@ -757,7 +760,12 @@ app.addEventListener('keydown', e => {
 });
 app.addEventListener('change', e => {
   const t = e.target;
-  if (t.classList.contains('saleDivIn')){
+  if (t.classList.contains('saleFeeIn')){
+    const tx = S.tx.find(x => x.id === Number(t.dataset.id)); if (!tx) return;
+    const raw = t.value.trim(), v = parseFloat(raw);
+    if (raw === '') delete tx.xfee; else if (v >= 0) tx.xfee = Math.abs(v); else return;
+    render(true); save();
+  } else if (t.classList.contains('saleDivIn')){
     const tx = S.tx.find(x => x.id === Number(t.dataset.id)); if (!tx) return;
     const raw = t.value.trim(), v = parseFloat(raw);
     if (raw === '') delete tx.div; else if (v >= 0) tx.div = v; else return;
