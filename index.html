@@ -54,6 +54,7 @@ th.sort .ar{display:inline-block;width:1em;text-align:center;font-size:11px}
 tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:none}
 td.num{direction:ltr;text-align:right}
 .sym{font-weight:600}
+td.net{font-weight:700}
 .nm{font-size:12px;color:var(--muted)}
 .up{color:var(--up)} .down{color:var(--down)}
 .closed td{opacity:.55}
@@ -108,6 +109,7 @@ textarea{min-height:90px;direction:ltr;font-family:ui-monospace,monospace;font-s
 const HEAD_HTML = '\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>תיק המניות שלי</title>\n<link rel="preconnect" href="https://fonts.googleapis.com">\n<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">\n';
 let S = JSON.parse(document.getElementById('state').textContent);
 if (S.fxAuto === undefined) S.fxAuto = true;
+const TAX = 0.25; // capital-gains tax; after-tax = gain (or loss) × 0.75
 const LS_SORT = 'portfolio-tracker-sort';
 let SORT = {hold:{k:'value',d:-1}, sales:{k:'date',d:-1}, hist:{k:'date',d:-1}};
 try { const v = JSON.parse(localStorage.getItem(LS_SORT) || 'null'); if (v) SORT = Object.assign(SORT, v); } catch(e){}
@@ -301,6 +303,7 @@ function render(keepForm){
   const holdRows = sortRows(showClosed ? list : open, 'hold', {
     sym: p => p.sym, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
     value: p => toBase(p.value, p.cur), unreal: p => p.qty > 0 ? toBase(p.unreal, p.cur) : null,
+    net: p => p.qty > 0 ? toBase(p.unreal, p.cur) : null,
     pct: p => p.qty > 0 ? p.unrealPct : null, div: p => toBase(p.div, p.cur),
   });
   const rows = holdRows.map(p => {
@@ -316,6 +319,7 @@ function render(keepForm){
       <td class="num ${cls(p.dayChg)}">${p.dayChg != null ? pct(p.dayChg) : '—'}</td>
       <td class="num">${fmt(p.value, p.cur)}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal, p.cur) : '—'}</td>
+      <td class="num net ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal * (1 - TAX), p.cur) : '—'}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? pct(p.unrealPct) : '—'}</td>
       <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}${p.divDate ? (p.div && p.cost > 0 ? ' · ' : '') + 'עודכן ' + esc(dmy(p.divDate)) : ''}</div></td>
     </tr>`;
@@ -323,7 +327,7 @@ function render(keepForm){
 
   const saleSorted = sortRows([...sales].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id), 'sales', {
     date: x => x.date, sym: x => x.sym, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
-    proceeds: x => toBase(x.qty*x.price - x.fee, x.cur), profit: x => toBase(x.profit, x.cur), pct: x => x.pct,
+    proceeds: x => toBase(x.qty*x.price - x.fee, x.cur), profit: x => toBase(x.profit, x.cur), net: x => toBase(x.profit, x.cur), pct: x => x.pct,
     now: x => x.now, div: x => toBase(x.div, x.cur),
   });
   const saleRows = saleSorted.map(s => `
@@ -335,6 +339,7 @@ function render(keepForm){
       <td class="num">${fmt(s.price, s.cur)}</td>
       <td class="num">${fmt(s.qty*s.price - s.fee, s.cur)}</td>
       <td class="num ${cls(s.profit)}">${fmtSigned(s.profit, s.cur)}</td>
+      <td class="num net ${cls(s.profit)}">${fmtSigned(s.profit * (1 - TAX), s.cur)}</td>
       <td class="num ${cls(s.profit)}">${pct(s.pct)}</td>
       <td class="num">${fmt(s.now, s.cur)}${s.now != null && s.price ? `<div class="nm ${cls(s.now - s.price)}">${pct(s.now/s.price - 1)} מאז</div>` : ''}</td>
       <td class="num"><input class="divIn saleDivIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.div ? +s.div.toFixed(2) : ''}" placeholder="0" aria-label="דיבידנדים על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}"></td>
@@ -407,8 +412,8 @@ function render(keepForm){
         </div>
       </div>
       ${list.length ? `<div class="tablewrap"><table>
-        <thead><tr>${th('hold','sym','מניה')}${th('hold','qty','כמות')}${th('hold','avg','מחיר קנייה ממוצע')}${th('hold','price','מחיר נוכחי')}${th('hold','day','היום')}${th('hold','value','שווי')}${th('hold','unreal','רווח/הפסד')}${th('hold','pct','%')}${th('hold','div','סה"כ דיבידנדים')}</tr></thead>
-        <tbody>${rows || '<tr><td colspan="9" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
+        <thead><tr>${th('hold','sym','מניה')}${th('hold','qty','כמות')}${th('hold','avg','מחיר קנייה ממוצע')}${th('hold','price','מחיר נוכחי')}${th('hold','day','היום')}${th('hold','value','שווי')}${th('hold','unreal','רווח/הפסד')}${th('hold','net','רווח אחרי 25% מס')}${th('hold','pct','%')}${th('hold','div','סה"כ דיבידנדים')}</tr></thead>
+        <tbody>${rows || '<tr><td colspan="10" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
         <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות בשקלים.</div>
         ${missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.</div>`}
@@ -417,9 +422,9 @@ function render(keepForm){
     <div class="panel">
       <h2>מכירות ורווח שמומש</h2>
       ${sales.length ? `<div class="tablewrap"><table>
-        <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','pct','%')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}</tr></thead>
+        <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','net','רווח אחרי 25% מס')}${th('sales','pct','%')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}</tr></thead>
         <tbody>${saleRows}</tbody>
-        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td></tr></tfoot>
+        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td></tr></tfoot>
         </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. בעמודת "דיבידנדים" אפשר להזין את הדיבידנדים שקיבלת על המניות שנמכרו.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
     </div>
 
