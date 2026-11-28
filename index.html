@@ -253,6 +253,7 @@ let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.get
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
 const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes', LS_SYNC = 'portfolio-tracker-sync', LS_PREV = 'portfolio-tracker-state-prev';
 let settingsOpen = window.innerWidth > 640;
+let syncState = '', syncTime = null, syncTimer = null, lastPushed = null; // declared early: the first render reads them
 let SYNC = {}; try { SYNC = JSON.parse(localStorage.getItem(LS_SYNC) || '{}') || {}; } catch(e){}
 
 // ---- live quotes (kept in memory + browser cache, never inside the saved page) ----
@@ -967,7 +968,6 @@ render();
 
 // ---- sync between devices through a secret GitHub gist (token kept only in this browser) ----
 const GIST_FILE = 'portfolio-tracker-data.json', GH = 'https://api.github.com';
-let syncState = '', syncTime = null, syncTimer = null, lastPushed = null;
 function storeSync(){ try { localStorage.setItem(LS_SYNC, JSON.stringify(SYNC)); } catch(e){} }
 function syncText(){
   if (!SYNC.token) return '';
