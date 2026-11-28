@@ -446,7 +446,7 @@ function render(keepForm){
       <div class="card main"><div class="lbl">שווי התיק כרגע</div><div class="val">${fmt(tot.value, B)}</div><div class="small">עלות: ${fmt(tot.cost, B)}</div></div>
       <div class="card"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
       <div class="card"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
-      <div class="card"><div class="lbl">רווח שכבר מומש</div><div class="val ${cls(tot.realized)}">${fmtSigned(tot.realized, B)}</div><div class="small">ממכירות</div></div>
+      <div class="card"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val ${cls(tot.realized)}">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">ממכירות</div></div>
       <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
       <div class="card net ${cls(netUnreal)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
       <div class="card net ${cls(heldNet)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
