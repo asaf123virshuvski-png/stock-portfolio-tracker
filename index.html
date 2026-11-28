@@ -58,9 +58,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 input[type=checkbox]{width:auto;accent-color:var(--accent)}
+.divIn{width:100px;direction:ltr;text-align:right;padding:5px 8px}
 .priceIn{width:110px;direction:ltr;text-align:right;padding:5px 8px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(2,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;background:transparent;padding:9px 4px;font:inherit;color:var(--muted);cursor:pointer}
 .seg button.on{background:var(--accent);color:#fff}
 .btn{margin-top:14px;width:100%;border:0;border-radius:10px;padding:11px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
@@ -199,6 +200,9 @@ function compute(){
   for (const p of Object.values(pos)){
     const st = S.stocks[p.sym] || {};
     const pr = priceOf(p.sym);
+    // Dividends: a running total the user types in the table wins over individual dividend records.
+    if (st.divTotal != null) p.div = st.divTotal;
+    p.divDate = st.divDate;
     p.cur = st.cur || 'USD'; p.name = st.name || ''; p.price = pr.price; p.prev = pr.prev; p.src = pr.src; p.priceDate = pr.date; p.priceT = pr.t; p.manual = !!st.manual;
     p.avg = p.qty > 0 ? p.cost/p.qty : null;
     p.value = p.qty * (p.price || 0);
@@ -267,7 +271,7 @@ function render(keepForm){
       <td class="num">${fmt(p.value, p.cur)}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal, p.cur) : '—'}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? pct(p.unrealPct) : '—'}</td>
-      <td class="num">${p.div ? fmt(p.div, p.cur) : '—'}</td>
+      <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}${p.divDate ? (p.div && p.cost > 0 ? ' · ' : '') + 'עודכן ' + esc(dmy(p.divDate)) : ''}</div></td>
     </tr>`;
   }).join('');
 
@@ -328,7 +332,7 @@ function render(keepForm){
       <div class="card"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
       <div class="card"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
       <div class="card"><div class="lbl">רווח שכבר מומש</div><div class="val ${cls(tot.realized)}">${fmtSigned(tot.realized, B)}</div><div class="small">ממכירות</div></div>
-      <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div></div>
+      <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
       <div class="card"><div class="lbl">תשואה כוללת</div><div class="val ${cls(totalReturn)}">${fmtSigned(totalReturn, B)}</div><div class="small">כולל מכירות ודיבידנדים</div></div>
     </div>
 
@@ -341,9 +345,9 @@ function render(keepForm){
         </div>
       </div>
       ${list.length ? `<div class="tablewrap"><table>
-        <thead><tr><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר נוכחי</th><th>היום</th><th>שווי</th><th>רווח/הפסד</th><th>%</th><th>דיבידנדים</th></tr></thead>
+        <thead><tr><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר נוכחי</th><th>היום</th><th>שווי</th><th>רווח/הפסד</th><th>%</th><th>סה"כ דיבידנדים</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
-        <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". מניות ישראליות מוצגות בשקלים.</div>
+        <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות בשקלים.</div>
         ${missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.</div>`}
     </div>
@@ -356,7 +360,6 @@ function render(keepForm){
         <div class="seg" role="tablist">
           <button data-type="buy" class="${txType==='buy'?'on':''}">קנייה</button>
           <button data-type="sell" class="${txType==='sell'?'on':''}">מכירה</button>
-          <button data-type="dividend" class="${txType==='dividend'?'on':''}">דיבידנד</button>
         </div>
         <form id="txForm" autocomplete="off">
           <label for="f_sym">סימול המניה</label>
@@ -572,7 +575,14 @@ app.addEventListener('click', e => {
 });
 app.addEventListener('change', e => {
   const t = e.target;
-  if (t.classList.contains('priceIn')){
+  if (t.classList.contains('divIn')){
+    const st = S.stocks[t.dataset.sym]; if (!st) return;
+    const raw = t.value.trim(), v = parseFloat(raw);
+    if (raw === ''){ st.divTotal = 0; st.divDate = today(); }
+    else if (v >= 0){ st.divTotal = v; st.divDate = today(); }
+    else return;
+    render(true); save();
+  } else if (t.classList.contains('priceIn')){
     const v = parseFloat(t.value), st = S.stocks[t.dataset.sym];
     if (st && v >= 0){ st.price = v; st.priceDate = today(); st.manual = true; render(true); save(); }
   } else if (t.id === 'base'){ S.base = t.value; render(true); save(); }
