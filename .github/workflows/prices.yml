@@ -5,7 +5,7 @@ on:
     - cron: "*/15 * * * *"
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, price-updater]
     paths: [symbols.txt, scripts/fetch_prices.py]
 
 permissions:
