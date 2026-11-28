@@ -251,7 +251,7 @@ function th(table, key, label){
 const LS_OPEN = 'portfolio-tracker-open-sales';
 let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.getItem(LS_OPEN) || '[]')); } catch(e){}
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
-const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes', LS_SYNC = 'portfolio-tracker-sync';
+const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes', LS_SYNC = 'portfolio-tracker-sync', LS_PREV = 'portfolio-tracker-state-prev';
 let settingsOpen = window.innerWidth > 640;
 let SYNC = {}; try { SYNC = JSON.parse(localStorage.getItem(LS_SYNC) || '{}') || {}; } catch(e){}
 
@@ -699,7 +699,8 @@ function render(keepForm){
         <details style="margin-top:16px">
           <summary>גיבוי ושחזור</summary>
           <p class="hint">העתק את הנתונים כדי לשמור גיבוי, או הדבק גיבוי קודם ולחץ "שחזר".</p>
-          <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost" id="copyBtn" type="button">העתק גיבוי</button><button class="btn ghost" id="restoreBtn" type="button">שחזר מהטקסט</button></div>
+          <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost" id="copyBtn" type="button">העתק גיבוי</button><button class="btn ghost" id="restoreBtn" type="button">שחזר מהטקסט</button><label class="btn ghost" style="display:inline-block;cursor:pointer">טען מקובץ<input type="file" id="restoreFile" accept=".json,application/json,text/plain" hidden></label></div>
+          ${hasPrev() ? `<div style="margin-bottom:8px"><button class="btn ghost" id="restorePrev" type="button">החזר את הנתונים שהיו במכשיר הזה לפני הסנכרון</button></div>` : ''}
           <textarea id="backup" placeholder="הדבק כאן גיבוי"></textarea>
           <div class="msg" id="bmsg"></div>
         </details>
@@ -894,6 +895,10 @@ app.addEventListener('click', e => {
     navigator.clipboard.writeText(txt).then(() => setMsg('bmsg','הגיבוי הועתק', true), () => { ta.select(); setMsg('bmsg','סמן את הטקסט והעתק ידנית', true); });
     return;
   }
+  if (t.id === 'restorePrev'){
+    try { restoreData(JSON.parse(localStorage.getItem(LS_PREV))); } catch(_){ setMsg('bmsg','לא נמצאו נתונים קודמים'); }
+    return;
+  }
   if (t.id === 'restoreBtn'){
     try {
       const d = JSON.parse(document.getElementById('backup').value);
@@ -946,6 +951,16 @@ app.addEventListener('change', e => {
 });
 app.addEventListener('input', e => { if (e.target.id === 'f_sym'){ updateNewFields(); scheduleLookup(); } });
 app.addEventListener('submit', submitTx);
+function hasPrev(){ try { const d = JSON.parse(localStorage.getItem(LS_PREV) || 'null'); return !!(d && d.tx && d.tx.length); } catch(e){ return false; } }
+function restoreData(d){
+  if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
+  S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx};
+  render(); setMsg('bmsg','הנתונים שוחזרו', true); save(); refreshQuotes();
+}
+app.addEventListener('change', e => {
+  if (e.target.id !== 'restoreFile' || !e.target.files[0]) return;
+  e.target.files[0].text().then(txt => { try { restoreData(JSON.parse(txt)); } catch(_){ setMsg('bmsg','הקובץ לא נראה כמו גיבוי תקין'); } });
+});
 app.addEventListener('toggle', e => { if (e.target.id === 'setwrap') settingsOpen = e.target.open; }, true);
 
 render();
@@ -981,8 +996,10 @@ async function syncConnect(token){
     if (found){
       SYNC.gistId = found.id; storeSync();
       const remote = await readGist(await gh('/gists/' + found.id));
-      if (remote && (!S.tx.length || (remote._ts || 0) >= (S._ts || 0))){ applyRemote(remote); }
-      else { await syncPush(true); }
+      // Remote wins only if it has data and either this device is empty or this device synced before and is older.
+      // A device that was never synced and has data keeps its data and uploads it (never lose real data to an empty copy).
+      if (remote && remote.tx.length && (!S.tx.length || (S._ts && (remote._ts || 0) >= S._ts))){ applyRemote(remote); }
+      else if (S.tx.length || !remote){ await syncPush(true); }
     } else {
       S._ts = S._ts || Date.now();
       const g = await gh('/gists', {method: 'POST', body: JSON.stringify({description: 'Stock portfolio tracker data (private)', public: false, files: {[GIST_FILE]: {content: JSON.stringify(S)}}})});
@@ -995,6 +1012,7 @@ async function syncConnect(token){
   }
 }
 function applyRemote(remote){
+  if (S.tx.length){ try { localStorage.setItem(LS_PREV, JSON.stringify(S)); } catch(e){} } // safety copy of what this device had
   S = remote; if (S.fxAuto === undefined) S.fxAuto = true;
   lastPushed = dataJson(); saveLocal(); render(true);
 }
@@ -1003,7 +1021,7 @@ async function syncPull(manual){
   syncState = 'busy'; refreshSyncLabel();
   try {
     const remote = await readGist(await gh('/gists/' + SYNC.gistId));
-    if (remote && (remote._ts || 0) > (S._ts || 0)) applyRemote(remote);
+    if (remote && (remote.tx.length || !S.tx.length) && (remote._ts || 0) > (S._ts || 0)) applyRemote(remote);
     else if (dataJson() !== lastPushed) await syncPush(true);
     syncState = 'ok'; syncTime = Date.now();
   } catch(e){ syncState = 'error'; if (e.status === 404){ SYNC = {}; storeSync(); } }
