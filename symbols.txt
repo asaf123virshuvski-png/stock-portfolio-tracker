@@ -1,5 +1,39 @@
 # המניות שהאתר מושך להן מחירים חיים, סימול אחד בכל שורה.
 # מניות בתל אביב: הסימול עם הסיומת .TA (למשל TEVA.TA). מניות בארה"ב: הסימול בלבד (למשל AAPL).
 # אחרי שמירת הקובץ המחירים מתעדכנים תוך כמה דקות, ואחר כך כל 15 דקות.
-AAPL
-TEVA.TA
+CVX
+DGRO
+EFAS
+IAI
+IDV
+IDVO
+IEMG
+INVZ
+JEPI
+JEPQ
+KBWB
+O
+ONDS
+PAVE
+PEY
+PFF
+PLTR
+PM
+QQQ
+RKLB
+SCHD
+SOXX
+SPHD
+SPY
+STLA
+TQQQ
+UBER
+VDE
+VICI
+VTV
+VYMI
+XLB
+XLI
+XLRE
+XLU
+XLV
