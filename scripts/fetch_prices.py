@@ -53,13 +53,14 @@ def yf_quote(symbol):
     div = 1
     if cur == "ILA":
         div, cur = 100, "ILS"
-    name = ""
+    name, ts = "", int(h.index[-1].timestamp() * 1000)
     try:
         info = t.get_info()
         name = info.get("longName") or info.get("shortName") or ""
+        if info.get("regularMarketTime"):
+            ts = int(info["regularMarketTime"]) * 1000  # time of the last trade, not the daily bar
     except Exception:
         pass
-    ts = int(h.index[-1].timestamp() * 1000)
     return {"price": price / div, "prev": float(prev) / div if prev is not None else None, "cur": cur, "name": name, "t": ts}
 
 
