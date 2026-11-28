@@ -58,6 +58,11 @@ th.sort .ar{display:inline-block;width:1em;text-align:center;font-size:11px}
 tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:none}
 td.num{direction:ltr;text-align:right}
 .sym{font-weight:600}
+.grpbtn{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:4px;align-items:center}
+.grpbtn .car{color:var(--accent);font-size:13px;width:12px;display:inline-block}
+.grpbtn:hover .sym{text-decoration:underline}
+tr.sub td{background:var(--accent-soft);font-size:13px}
+tr.sub td.total{font-weight:600}
 td.net{font-weight:700}
 td.total{font-weight:700;background:var(--accent-soft)}
 td.total .p{font-size:12px}
@@ -138,6 +143,8 @@ function th(table, key, label){
   const on = SORT[table].k === key;
   return `<th class="sort${on ? ' on' : ''}" data-sort="${table}:${key}" aria-sort="${on ? (SORT[table].d > 0 ? 'ascending' : 'descending') : 'none'}">${label}<span class="ar">${on ? (SORT[table].d > 0 ? '▲' : '▼') : ''}</span></th>`;
 }
+const LS_OPEN = 'portfolio-tracker-open-sales';
+let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.getItem(LS_OPEN) || '[]')); } catch(e){}
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
 const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes';
 
@@ -338,27 +345,48 @@ function render(keepForm){
     </tr>`;
   }).join('');
 
-  const saleSorted = sortRows([...sales].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id), 'sales', {
+  // One row per symbol: sums and weighted averages of all its sales; click the symbol to see each sale.
+  const groups = Object.values(sales.reduce((m, x) => {
+    const g = m[x.sym] ||= {sym:x.sym, name:x.name, cur:x.cur, now:x.now, items:[], qty:0, cost:0, gross:0, fee:0, profit:0, div:0, date:''};
+    g.items.push(x); g.qty += x.qty; g.cost += x.cost; g.gross += x.qty*x.price; g.fee += x.fee; g.profit += x.profit; g.div += x.div || 0;
+    if (x.date > g.date) g.date = x.date;
+    return m;
+  }, {})).map(g => Object.assign(g, {
+    avg: g.qty ? g.cost/g.qty : null, price: g.qty ? g.gross/g.qty : null, proceeds: g.gross - g.fee,
+    pct: g.cost > 0 ? g.profit/g.cost : null,
+  }));
+  const saleSorted = sortRows(groups.sort((a,b) => b.date.localeCompare(a.date)), 'sales', {
     date: x => x.date, sym: x => x.sym, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
-    proceeds: x => toBase(x.qty*x.price - x.fee, x.cur), profit: x => toBase(x.profit, x.cur), net: x => toBase(x.profit, x.cur), netpct: x => x.pct, pct: x => x.pct,
+    proceeds: x => toBase(x.proceeds, x.cur), profit: x => toBase(x.profit, x.cur), net: x => toBase(x.profit, x.cur), netpct: x => x.pct, pct: x => x.pct,
     now: x => x.now, div: x => toBase(x.div, x.cur), total: x => toBase(saleNet(x), x.cur),
   });
-  const saleRows = saleSorted.map(s => `
-    <tr>
-      <td>${esc(dmy(s.date))}</td>
-      <td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc(s.name)}</div></td>
-      <td class="num">${s.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
+  const qtyTxt = q => q.toLocaleString('en-US',{maximumFractionDigits:4});
+  const saleCells = (s, divCell) => `
+      <td class="num">${qtyTxt(s.qty)}</td>
       <td class="num">${fmt(s.avg, s.cur)}</td>
       <td class="num">${fmt(s.price, s.cur)}</td>
-      <td class="num">${fmt(s.qty*s.price - s.fee, s.cur)}</td>
+      <td class="num">${fmt(s.proceeds, s.cur)}</td>
       <td class="num ${cls(s.profit)}">${fmtSigned(s.profit, s.cur)}</td>
       <td class="num ${cls(s.profit)}">${pct(s.pct)}</td>
       <td class="num net ${cls(s.profit)}">${fmtSigned(s.profit * (1 - TAX), s.cur)}</td>
       <td class="num net ${cls(s.profit)}">${s.pct != null ? pct(s.pct * (1 - TAX)) : '—'}</td>
       <td class="num">${fmt(s.now, s.cur)}${s.now != null && s.price ? `<div class="nm ${cls(s.now - s.price)}">${pct(s.now/s.price - 1)} מאז</div>` : ''}</td>
-      <td class="num"><input class="divIn saleDivIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.div ? +s.div.toFixed(2) : ''}" placeholder="0" aria-label="דיבידנדים על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}"></td>
-      ${totalCell(saleNet(s), s.cost, s.cur)}
-    </tr>`).join('');
+      <td class="num">${divCell}</td>
+      ${totalCell(saleNet(s), s.cost, s.cur)}`;
+  const divInput = s => `<input class="divIn saleDivIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.div ? +s.div.toFixed(2) : ''}" placeholder="0" aria-label="דיבידנדים על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}">`;
+  const saleRows = saleSorted.map(g => {
+    if (g.items.length === 1){
+      const s = Object.assign({}, g.items[0], {proceeds: g.proceeds});
+      return `<tr><td>${esc(dmy(s.date))}</td><td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc(s.name)}</div></td>${saleCells(s, divInput(s))}</tr>`;
+    }
+    const open = openSales.has(g.sym);
+    const items = [...g.items].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return `<tr class="grp${open ? ' open' : ''}">
+      <td>${esc(dmy(g.date))}<div class="nm">${g.items.length} מכירות</div></td>
+      <td><button class="grpbtn" data-grp="${esc(g.sym)}" aria-expanded="${open}"><span class="car">${open ? '▾' : '◂'}</span> <span class="sym">${esc(g.sym)}</span></button><div class="nm">${esc(g.name)}</div></td>
+      ${saleCells(g, g.div ? fmt(g.div, g.cur) : '—')}
+    </tr>` + (open ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s))}</tr>`).join('') : '');
+  }).join('');
   const salesDiv = sales.reduce((a, s) => a + toBase(s.div, s.cur), 0);
   const salesTotal = sales.reduce((a, s) => a + toBase(s.profit, s.cur), 0);
 
@@ -446,7 +474,7 @@ function render(keepForm){
         <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','pct','%')}${th('sales','net','רווח אחרי 25% מס')}${th('sales','netpct','% נטו')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}${th('sales','total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${saleRows}</tbody>
         <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv, sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0), B)}</tr></tfoot>
-        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. בעמודת "דיבידנדים" אפשר להזין את הדיבידנדים שקיבלת על המניות שנמכרו.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
+        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים לכל מכירה.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
     </div>
 
     ${allocShown.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocShown)}</div>` : ''}
@@ -658,6 +686,12 @@ app.addEventListener('click', e => {
   if (t.dataset.type){ const f = readForm(); txType = t.dataset.type; render(); writeForm(f); updateNewFields(); setMsg('msg',''); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
+  const gb = t.closest && t.closest('[data-grp]');
+  if (gb){
+    const k = gb.dataset.grp; openSales.has(k) ? openSales.delete(k) : openSales.add(k);
+    try { localStorage.setItem(LS_OPEN, JSON.stringify([...openSales])); } catch(e){}
+    render(true); return;
+  }
   const sh = t.closest && t.closest('th[data-sort]');
   if (sh){
     const [tb, k] = sh.dataset.sort.split(':');
