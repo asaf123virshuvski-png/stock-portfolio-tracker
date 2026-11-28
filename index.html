@@ -44,6 +44,13 @@ h2{margin:0 0 14px;font-size:18px;font-weight:600}
 .card.net.down{background:#b4372f;border-color:#b4372f;color:#fff}
 .card.net.up .lbl,.card.net.up .small,.card.net.down .lbl,.card.net.down .small{color:rgba(255,255,255,.9)}
 .card.net .val{font-weight:700}
+/* same heat scale on the summary cards */
+.card.tc.t-g4{background:#0b4d2c;border-color:#0b4d2c;color:#fff} .card.tc.t-g3{background:#167a4c;border-color:#167a4c;color:#fff}
+.card.tc.t-g2{background:#3fa66b;border-color:#3fa66b;color:#fff} .card.tc.t-g1{background:#cdeedb;border-color:#cdeedb;color:#14532d}
+.card.tc.t-r1{background:#fbd5d1;border-color:#fbd5d1;color:#7f1d1d} .card.tc.t-r2{background:#e0675c;border-color:#e0675c;color:#fff}
+.card.tc.t-r3{background:#b4372f;border-color:#b4372f;color:#fff} .card.tc.t-r4{background:#7a1712;border-color:#7a1712;color:#fff}
+.card.tc[class*="t-"] .lbl,.card.tc[class*="t-"] .small,.card.tc[class*="t-"] .val{color:inherit;opacity:1}
+.card.tc[class*="t-"] .lbl,.card.tc[class*="t-"] .small{opacity:.9}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:22px;min-width:0}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
 @media(min-width:900px){.grid2{grid-template-columns:360px minmax(0,1fr)}}
@@ -325,6 +332,7 @@ function render(keepForm){
   const open = list.filter(p => p.qty > 0), closed = list.filter(p => p.qty <= 0);
   const B = S.base;
   const netUnreal = tot.unreal * (1 - TAX);
+  const realCost = sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0);
   const heldNet = open.reduce((a, p) => a + toBase(holdNet(p), p.cur), 0); // after-tax open P&L + dividends of held stocks, no realized
 
   const holdRows = sortRows(showClosed ? list : open, 'hold', {
@@ -453,12 +461,12 @@ function render(keepForm){
 
     <div class="cards">
       <div class="card main"><div class="lbl">שווי התיק כרגע</div><div class="val">${fmt(tot.value, B)}</div><div class="small">עלות: ${fmt(tot.cost, B)}</div></div>
-      <div class="card"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
-      <div class="card"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
-      <div class="card net ${cls(tot.realized)}"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">ממכירות</div></div>
+      <div class="card ${tot.dayBase ? 'tc ' + tier(tot.day/tot.dayBase) : ''}"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
+      <div class="card tc ${tier(tot.cost ? tot.unreal/tot.cost : null)}"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
+      <div class="card net tc ${cls(tot.realized)} ${tier(realCost ? tot.realized*(1 - TAX)/realCost : null)}"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">${realCost ? pct(tot.realized*(1 - TAX)/realCost) + ' · ' : ''}ממכירות</div></div>
       <div class="card soft-up"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
-      <div class="card net ${cls(netUnreal)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
-      <div class="card net ${cls(heldNet)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
+      <div class="card net tc ${cls(netUnreal)} ${tier(tot.cost ? netUnreal/tot.cost : null)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
+      <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
 
     <div class="panel">
