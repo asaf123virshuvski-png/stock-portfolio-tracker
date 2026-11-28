@@ -203,7 +203,7 @@ function compute(){
     // Dividends: a running total the user types in the table wins over individual dividend records.
     if (st.divTotal != null) p.div = st.divTotal;
     p.divDate = st.divDate;
-    p.cur = st.cur || 'USD'; p.name = st.name || ''; p.price = pr.price; p.prev = pr.prev; p.src = pr.src; p.priceDate = pr.date; p.priceT = pr.t; p.manual = !!st.manual;
+    p.cur = st.cur || 'USD'; p.name = st.name || (Q[ySym(p.sym)] || {}).name || ''; p.price = pr.price; p.prev = pr.prev; p.src = pr.src; p.priceDate = pr.date; p.priceT = pr.t; p.manual = !!st.manual;
     p.avg = p.qty > 0 ? p.cost/p.qty : null;
     p.value = p.qty * (p.price || 0);
     p.unreal = p.qty > 0 ? p.value - p.cost : 0;
