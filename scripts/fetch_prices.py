@@ -38,20 +38,54 @@ def chart(symbol):
     raise last
 
 
+def yf_quote(symbol):
+    """yfinance handles Yahoo's cookie/crumb and browser impersonation, which avoids most 429s."""
+    import yfinance as yf
+    t = yf.Ticker(symbol)
+    h = t.history(period="5d", interval="1d", auto_adjust=False)
+    closes = [float(c) for c in h["Close"].dropna().tolist()]
+    if not closes:
+        raise RuntimeError("no data")
+    fi = t.fast_info
+    price = float(fi.get("lastPrice") or closes[-1])
+    prev = closes[-2] if len(closes) >= 2 else fi.get("previousClose")
+    cur = fi.get("currency")
+    div = 1
+    if cur == "ILA":
+        div, cur = 100, "ILS"
+    name, ts = "", int(h.index[-1].timestamp() * 1000)
+    try:
+        info = t.get_info()
+        name = info.get("longName") or info.get("shortName") or ""
+        if info.get("regularMarketTime"):
+            ts = int(info["regularMarketTime"]) * 1000  # time of the last trade, not the daily bar
+    except Exception:
+        pass
+    return {"price": price / div, "prev": float(prev) / div if prev is not None else None, "cur": cur, "name": name, "t": ts}
+
+
+def quote(symbol):
+    try:
+        return yf_quote(symbol)
+    except Exception as e:
+        print(f"yfinance {symbol}: {e}", file=sys.stderr)
+    return chart(symbol)
+
+
 def main(src, dst):
     with open(src, encoding="utf-8") as f:
         symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""})
     quotes, failed = {}, []
     for s in symbols:
         try:
-            quotes[s] = chart(s)
+            quotes[s] = quote(s)
         except Exception as e:
             failed.append(s)
             print(f"failed {s}: {e}", file=sys.stderr)
         time.sleep(0.3)
     fx = None
     try:
-        fx = chart("ILS=X")["price"]
+        fx = quote("ILS=X")["price"]
     except Exception as e:
         print(f"failed fx: {e}", file=sys.stderr)
     out = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fx": fx, "quotes": quotes, "failed": failed}
