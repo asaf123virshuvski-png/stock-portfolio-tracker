@@ -66,6 +66,13 @@ tr.sub td.total{font-weight:600}
 td.net{font-weight:700}
 td.total{font-weight:700;background:var(--accent-soft)}
 td.total .p{font-size:12px}
+/* net-profit heat scale by % (after tax + dividends) */
+td.total.t-g4{background:#0b4d2c;color:#fff} td.total.t-g3{background:#167a4c;color:#fff}
+td.total.t-g2{background:#3fa66b;color:#fff} td.total.t-g1{background:#cdeedb;color:#14532d}
+td.total.t-r1{background:#fbd5d1;color:#7f1d1d} td.total.t-r2{background:#e0675c;color:#fff}
+td.total.t-r3{background:#b4372f;color:#fff} td.total.t-r4{background:#7a1712;color:#fff}
+.card.soft-up{background:#cdeedb;border-color:#cdeedb;color:#14532d}
+.card.soft-up .lbl,.card.soft-up .small{color:#14532d}
 .nm{font-size:12px;color:var(--muted)}
 .up{color:var(--up)} .down{color:var(--down)}
 .closed td{opacity:.55}
@@ -124,7 +131,9 @@ const TAX = 0.25; // capital-gains tax; after-tax = gain (or loss) × 0.75
 // Total net profit so far: profit after tax plus dividends, in money and as % of cost
 const holdNet = p => (p.qty > 0 ? p.unreal * (1 - TAX) : 0) + (p.div || 0);
 const saleNet = x => x.profit * (1 - TAX) + (x.div || 0);
-const totalCell = (v, base, cur) => `<td class="num total ${cls(v)}">${fmtSigned(v, cur)}<div class="p">${base > 0 ? pct(v / base) : '—'}</div></td>`;
+// colour tier for a net-profit ratio: ±0-5%, 5-15%, 15-30%, 30%+
+const tier = r => r == null || !isFinite(r) || Math.abs(r) < 1e-9 ? '' : (r > 0 ? 't-g' : 't-r') + (Math.abs(r) >= .30 ? 4 : Math.abs(r) >= .15 ? 3 : Math.abs(r) >= .05 ? 2 : 1);
+const totalCell = (v, base, cur) => `<td class="num total ${cls(v)} ${base > 0 ? tier(v / base) : ''}">${fmtSigned(v, cur)}<div class="p">${base > 0 ? pct(v / base) : '—'}</div></td>`;
 const LS_SORT = 'portfolio-tracker-sort';
 let SORT = {hold:{k:'value',d:-1}, sales:{k:'date',d:-1}, hist:{k:'date',d:-1}};
 try { const v = JSON.parse(localStorage.getItem(LS_SORT) || 'null'); if (v) SORT = Object.assign(SORT, v); } catch(e){}
@@ -446,8 +455,8 @@ function render(keepForm){
       <div class="card main"><div class="lbl">שווי התיק כרגע</div><div class="val">${fmt(tot.value, B)}</div><div class="small">עלות: ${fmt(tot.cost, B)}</div></div>
       <div class="card"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
       <div class="card"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
-      <div class="card"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val ${cls(tot.realized)}">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">ממכירות</div></div>
-      <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
+      <div class="card net ${cls(tot.realized)}"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">ממכירות</div></div>
+      <div class="card soft-up"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
       <div class="card net ${cls(netUnreal)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
       <div class="card net ${cls(heldNet)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
