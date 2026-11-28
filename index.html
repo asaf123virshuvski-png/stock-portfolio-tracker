@@ -58,6 +58,8 @@ td.num{direction:ltr;text-align:right}
 .up{color:var(--up)} .down{color:var(--down)}
 .closed td{opacity:.55}
 .tablewrap{overflow-x:auto}
+.topscroll{overflow-x:auto;overflow-y:hidden;height:14px;margin-bottom:2px}
+.topscroll>div{height:1px}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
@@ -465,7 +467,25 @@ function render(keepForm){
 
   if (formState) writeForm(formState);
   updateNewFields();
+  addTopScrollbars();
 }
+
+// A second horizontal scrollbar above each wide table, kept in sync with the one below it.
+function addTopScrollbars(){
+  app.querySelectorAll('.tablewrap').forEach(w => {
+    let top = w.previousElementSibling;
+    if (!top || !top.classList.contains('topscroll')){
+      top = document.createElement('div'); top.className = 'topscroll'; top.setAttribute('aria-hidden', 'true');
+      top.appendChild(document.createElement('div'));
+      w.parentNode.insertBefore(top, w);
+      top.addEventListener('scroll', () => { if (w.scrollLeft !== top.scrollLeft) w.scrollLeft = top.scrollLeft; });
+      w.addEventListener('scroll', () => { if (top.scrollLeft !== w.scrollLeft) top.scrollLeft = w.scrollLeft; });
+    }
+    top.firstChild.style.width = w.scrollWidth + 'px';
+    top.style.display = w.scrollWidth > w.clientWidth + 1 ? '' : 'none';
+  });
+}
+window.addEventListener('resize', () => addTopScrollbars());
 
 // Don't re-render under the user's fingers: wait until they leave the field.
 function safeRender(){
