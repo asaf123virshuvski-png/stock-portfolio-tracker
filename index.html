@@ -47,6 +47,10 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th{font-weight:500;color:var(--muted);font-size:12.5px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
 tr:last-child td{border-bottom:none}
+th.sort{cursor:pointer;user-select:none}
+th.sort:hover{color:var(--ink)}
+th.sort.on{color:var(--accent);font-weight:600}
+th.sort .ar{display:inline-block;width:1em;text-align:center;font-size:11px}
 tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:none}
 td.num{direction:ltr;text-align:right}
 .sym{font-weight:600}
@@ -96,12 +100,30 @@ textarea{min-height:90px;direction:ltr;font-family:ui-monospace,monospace;font-s
 </head>
 <body>
 <div id="app"></div>
-<script id="state" type="application/json">{"base":"ILS","fx":3.7,"fxAuto":true,"stocks":{},"tx":[]}</script>
+<script id="state" type="application/json">{"base":"USD","fx":3.7,"fxAuto":true,"stocks":{},"tx":[]}</script>
 <script id="appcode">
 (function(){
 const HEAD_HTML = '\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>תיק המניות שלי</title>\n<link rel="preconnect" href="https://fonts.googleapis.com">\n<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">\n';
 let S = JSON.parse(document.getElementById('state').textContent);
 if (S.fxAuto === undefined) S.fxAuto = true;
+const LS_SORT = 'portfolio-tracker-sort';
+let SORT = {hold:{k:'value',d:-1}, sales:{k:'date',d:-1}, hist:{k:'date',d:-1}};
+try { const v = JSON.parse(localStorage.getItem(LS_SORT) || 'null'); if (v) SORT = Object.assign(SORT, v); } catch(e){}
+// Sort rows by a column; text compares alphabetically, numbers by size, missing values always last.
+function sortRows(rows, table, getters){
+  const {k, d} = SORT[table]; const g = getters[k]; if (!g) return rows;
+  return rows.map((r, i) => [g(r), i, r]).sort((a, b) => {
+    const x = a[0], y = b[0];
+    const xn = x == null || (typeof x === 'number' && !isFinite(x)), yn = y == null || (typeof y === 'number' && !isFinite(y));
+    if (xn || yn) return xn && yn ? a[1] - b[1] : xn ? 1 : -1;
+    const c = typeof x === 'string' ? x.localeCompare(y, 'he') : x - y;
+    return c ? c * d : a[1] - b[1];
+  }).map(t => t[2]);
+}
+function th(table, key, label){
+  const on = SORT[table].k === key;
+  return `<th class="sort${on ? ' on' : ''}" data-sort="${table}:${key}" aria-sort="${on ? (SORT[table].d > 0 ? 'ascending' : 'descending') : 'none'}">${label}<span class="ar">${on ? (SORT[table].d > 0 ? '▲' : '▼') : ''}</span></th>`;
+}
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
 const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes';
 
@@ -191,7 +213,7 @@ function compute(){
       const removed = avg * t.qty;
       const profit = t.qty*t.price - (t.fee||0) - removed;
       p.realized += profit;
-      sales.push({id:t.id, date:t.date, sym:t.sym, qty:t.qty, price:t.price, fee:t.fee||0, avg, cost:removed, profit, pct: removed > 0 ? profit/removed : null});
+      sales.push({id:t.id, date:t.date, sym:t.sym, qty:t.qty, price:t.price, fee:t.fee||0, avg, cost:removed, profit, pct: removed > 0 ? profit/removed : null, div: t.div || 0});
       p.cost -= removed; p.qty -= t.qty;
       if (Math.abs(p.qty) < 1e-9){ p.qty = 0; p.cost = 0; }
     } else if (t.type === 'dividend'){ p.div += t.amount; }
@@ -215,7 +237,12 @@ function compute(){
     tot.day += toBase(p.day, p.cur);
     if (p.day) tot.dayBase += toBase(p.prev * p.qty, p.cur);
   }
-  for (const s of sales){ s.cur = (S.stocks[s.sym] || {}).cur || 'USD'; }
+  for (const s of sales){
+    s.cur = (S.stocks[s.sym] || {}).cur || 'USD';
+    s.now = priceOf(s.sym).price;
+    s.name = (S.stocks[s.sym] || {}).name || (Q[ySym(s.sym)] || {}).name || '';
+    tot.div += toBase(s.div, s.cur); // dividends the user typed against a sale
+  }
   return {pos, tot, sales};
 }
 
@@ -257,7 +284,12 @@ function render(keepForm){
   const B = S.base;
   const totalReturn = tot.unreal + tot.realized + tot.div;
 
-  const rows = (showClosed ? list : open).map(p => {
+  const holdRows = sortRows(showClosed ? list : open, 'hold', {
+    sym: p => p.sym, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
+    value: p => toBase(p.value, p.cur), unreal: p => p.qty > 0 ? toBase(p.unreal, p.cur) : null,
+    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => toBase(p.div, p.cur),
+  });
+  const rows = holdRows.map(p => {
     const badge = p.src === 'live' ? `<span class="badge live">חי</span>` : p.manual ? `<span class="badge man">ידני</span>` : '';
     const when = p.src === 'live' ? (p.priceT ? hm(p.priceT) : '') : (p.priceDate ? 'עודכן ' + dmy(p.priceDate) : '');
     const back = p.manual ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
@@ -275,20 +307,34 @@ function render(keepForm){
     </tr>`;
   }).join('');
 
-  const saleRows = [...sales].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id).map(s => `
+  const saleSorted = sortRows([...sales].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id), 'sales', {
+    date: x => x.date, sym: x => x.sym, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
+    proceeds: x => toBase(x.qty*x.price - x.fee, x.cur), profit: x => toBase(x.profit, x.cur), pct: x => x.pct,
+    now: x => x.now, div: x => toBase(x.div, x.cur),
+  });
+  const saleRows = saleSorted.map(s => `
     <tr>
       <td>${esc(dmy(s.date))}</td>
-      <td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc((S.stocks[s.sym]||{}).name||'')}</div></td>
+      <td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc(s.name)}</div></td>
       <td class="num">${s.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
       <td class="num">${fmt(s.avg, s.cur)}</td>
       <td class="num">${fmt(s.price, s.cur)}</td>
       <td class="num">${fmt(s.qty*s.price - s.fee, s.cur)}</td>
       <td class="num ${cls(s.profit)}">${fmtSigned(s.profit, s.cur)}</td>
       <td class="num ${cls(s.profit)}">${pct(s.pct)}</td>
+      <td class="num">${fmt(s.now, s.cur)}${s.now != null && s.price ? `<div class="nm ${cls(s.now - s.price)}">${pct(s.now/s.price - 1)} מאז</div>` : ''}</td>
+      <td class="num"><input class="divIn saleDivIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.div ? +s.div.toFixed(2) : ''}" placeholder="0" aria-label="דיבידנדים על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}"></td>
     </tr>`).join('');
+  const salesDiv = sales.reduce((a, s) => a + toBase(s.div, s.cur), 0);
   const salesTotal = sales.reduce((a, s) => a + toBase(s.profit, s.cur), 0);
 
-  const txRows = [...S.tx].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id).map(t => {
+  const txTotal = t => t.type === 'dividend' ? t.amount : t.qty*t.price + (t.type==='buy'?1:-1)*(t.fee||0);
+  const txCur = t => (S.stocks[t.sym]||{}).cur || 'USD';
+  const txSorted = sortRows([...S.tx].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id), 'hist', {
+    date: t => t.date, type: t => ({buy:'קנייה', sell:'מכירה', dividend:'דיבידנד'}[t.type]), sym: t => t.sym,
+    qty: t => t.type === 'dividend' ? null : t.qty, total: t => toBase(txTotal(t), txCur(t)), note: t => t.note || null,
+  });
+  const txRows = txSorted.map(t => {
     const cur = (S.stocks[t.sym]||{}).cur || 'USD';
     const label = {buy:'קנייה', sell:'מכירה', dividend:'דיבידנד'}[t.type];
     const detail = t.type === 'dividend' ? fmt(t.amount, cur) : `${t.qty} × ${fmt(t.price, cur)}${t.fee ? ' + עמלה ' + fmt(t.fee, cur) : ''}`;
@@ -345,11 +391,20 @@ function render(keepForm){
         </div>
       </div>
       ${list.length ? `<div class="tablewrap"><table>
-        <thead><tr><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר נוכחי</th><th>היום</th><th>שווי</th><th>רווח/הפסד</th><th>%</th><th>סה"כ דיבידנדים</th></tr></thead>
+        <thead><tr>${th('hold','sym','מניה')}${th('hold','qty','כמות')}${th('hold','avg','מחיר קנייה ממוצע')}${th('hold','price','מחיר נוכחי')}${th('hold','day','היום')}${th('hold','value','שווי')}${th('hold','unreal','רווח/הפסד')}${th('hold','pct','%')}${th('hold','div','סה"כ דיבידנדים')}</tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
         <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות בשקלים.</div>
         ${missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.</div>`}
+    </div>
+
+    <div class="panel">
+      <h2>מכירות ורווח שמומש</h2>
+      ${sales.length ? `<div class="tablewrap"><table>
+        <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','pct','%')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}</tr></thead>
+        <tbody>${saleRows}</tbody>
+        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td></tr></tfoot>
+        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. בעמודת "דיבידנדים" אפשר להזין את הדיבידנדים שקיבלת על המניות שנמכרו.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
     </div>
 
     ${allocShown.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocShown)}</div>` : ''}
@@ -393,27 +448,18 @@ function render(keepForm){
       </div>
 
       <div class="panel">
-        <h2>מכירות ורווח שמומש</h2>
-        ${sales.length ? `<div class="tablewrap"><table>
-          <thead><tr><th>תאריך</th><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר מכירה</th><th>תמורה</th><th>רווח</th><th>%</th></tr></thead>
-          <tbody>${saleRows}</tbody>
-          <tfoot><tr><td colspan="6">סה"כ רווח שמומש</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td></tr></tfoot>
-          </table></div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
+        <h2>היסטוריית פעולות</h2>
+        ${S.tx.length ? `<div class="tablewrap"><table>
+          <thead><tr>${th('hist','date','תאריך')}${th('hist','type','סוג')}${th('hist','sym','מניה')}${th('hist','qty','פירוט')}${th('hist','total','סה"כ')}${th('hist','note','הערה')}<th></th></tr></thead>
+          <tbody>${txRows}</tbody></table></div>` : `<div class="empty">אין עדיין פעולות</div>`}
+        <details style="margin-top:16px">
+          <summary>גיבוי ושחזור</summary>
+          <p class="hint">העתק את הנתונים כדי לשמור גיבוי, או הדבק גיבוי קודם ולחץ "שחזר".</p>
+          <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost" id="copyBtn" type="button">העתק גיבוי</button><button class="btn ghost" id="restoreBtn" type="button">שחזר מהטקסט</button></div>
+          <textarea id="backup" placeholder="הדבק כאן גיבוי"></textarea>
+          <div class="msg" id="bmsg"></div>
+        </details>
       </div>
-    </div>
-
-    <div class="panel">
-      <h2>היסטוריית פעולות</h2>
-      ${S.tx.length ? `<div class="tablewrap"><table>
-        <thead><tr><th>תאריך</th><th>סוג</th><th>מניה</th><th>פירוט</th><th>סה"כ</th><th>הערה</th><th></th></tr></thead>
-        <tbody>${txRows}</tbody></table></div>` : `<div class="empty">אין עדיין פעולות</div>`}
-      <details style="margin-top:16px">
-        <summary>גיבוי ושחזור</summary>
-        <p class="hint">העתק את הנתונים כדי לשמור גיבוי, או הדבק גיבוי קודם ולחץ "שחזר".</p>
-        <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost" id="copyBtn" type="button">העתק גיבוי</button><button class="btn ghost" id="restoreBtn" type="button">שחזר מהטקסט</button></div>
-        <textarea id="backup" placeholder="הדבק כאן גיבוי"></textarea>
-        <div class="msg" id="bmsg"></div>
-      </details>
     </div>
   </div>`;
 
@@ -549,6 +595,15 @@ app.addEventListener('click', e => {
   if (t.dataset.type){ const f = readForm(); txType = t.dataset.type; render(); writeForm(f); updateNewFields(); setMsg('msg',''); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
+  const sh = t.closest && t.closest('th[data-sort]');
+  if (sh){
+    const [tb, k] = sh.dataset.sort.split(':');
+    // first click: text columns A→Z, number columns biggest first; next click flips
+    const textCols = {sym:1, type:1, note:1};
+    SORT[tb] = SORT[tb].k === k ? {k, d: -SORT[tb].d} : {k, d: textCols[k] ? 1 : -1};
+    try { localStorage.setItem(LS_SORT, JSON.stringify(SORT)); } catch(e){}
+    render(true); return;
+  }
   if (t.dataset.unpin){ const st = S.stocks[t.dataset.unpin]; if (st){ delete st.manual; render(true); save(); refreshQuotes(); } return; }
   if (t.dataset.del){
     const id = Number(t.dataset.del);
@@ -575,7 +630,12 @@ app.addEventListener('click', e => {
 });
 app.addEventListener('change', e => {
   const t = e.target;
-  if (t.classList.contains('divIn')){
+  if (t.classList.contains('saleDivIn')){
+    const tx = S.tx.find(x => x.id === Number(t.dataset.id)); if (!tx) return;
+    const raw = t.value.trim(), v = parseFloat(raw);
+    if (raw === '') delete tx.div; else if (v >= 0) tx.div = v; else return;
+    render(true); save();
+  } else if (t.classList.contains('divIn')){
     const st = S.stocks[t.dataset.sym]; if (!st) return;
     const raw = t.value.trim(), v = parseFloat(raw);
     if (raw === ''){ st.divTotal = 0; st.divDate = today(); }
