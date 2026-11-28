@@ -2,8 +2,16 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>תיק המניות שלי</title>
+<meta name="theme-color" content="#0e2a22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="התיק שלי">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style id="css">
@@ -123,6 +131,87 @@ textarea{min-height:90px;direction:ltr;font-family:ui-monospace,monospace;font-s
 .legend div{display:flex;align-items:center;gap:8px}
 .legend i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
 .legend .p{margin-inline-start:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+/* ---- look & feel ---- */
+body{background:radial-gradient(1200px 500px at 85% -10%,rgba(31,95,74,.10),transparent 60%),var(--bg);min-height:100vh}
+.wrap{padding-top:calc(20px + env(safe-area-inset-top))}
+.hero{display:block;background:linear-gradient(135deg,#0b2019 0%,#103a2e 55%,#1b5a46 100%);color:#e9f5ef;border-radius:20px;padding:22px 24px 16px;margin-bottom:18px;box-shadow:0 10px 30px -12px rgba(8,40,30,.55);position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:auto -80px -120px auto;width:340px;height:340px;border-radius:50%;background:radial-gradient(closest-side,rgba(95,224,168,.18),transparent);pointer-events:none}
+.hero-top{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:46px;height:46px;border-radius:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);display:grid;place-items:center}
+.hero h1{color:#fff;font-size:26px}
+.hero .sub{color:rgba(233,245,239,.7)}
+.hero-val{text-align:left;direction:ltr}
+.hero-val .lbl{direction:rtl;text-align:left;font-size:12px;color:rgba(233,245,239,.65);letter-spacing:.02em}
+.hero-val .big{font-size:36px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;color:#fff}
+.hero-val .cost{direction:rtl;text-align:left;font-size:12px;color:rgba(233,245,239,.6)}
+.hero-val .chg{font-size:14px;font-weight:600;direction:ltr;margin-top:2px}
+.hero .up{color:#6ff0b4} .hero .down{color:#ff9a8f}
+.ticker{margin:16px -24px 12px;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.18);overflow:hidden;white-space:nowrap;direction:ltr}
+.tk-track{display:inline-block;padding:7px 0;animation:tk linear infinite}
+.ticker:hover .tk-track{animation-play-state:paused}
+@keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce){.tk-track{animation:none}.ticker{overflow-x:auto}}
+.tk{display:inline-block;margin:0 18px;font-size:13px;color:rgba(233,245,239,.85);font-variant-numeric:tabular-nums}
+.tk b{color:#fff;font-weight:600;margin-right:4px}
+.tk em{font-style:normal;font-weight:600;margin-left:4px}
+.hero .settings{color:rgba(233,245,239,.7)}
+.hero .settings select,.hero .settings input:not([type=checkbox]){background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16);color:#fff}
+.hero .settings select option{color:#111}
+.hero .settings input:disabled{opacity:.6}
+.hero .status{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:rgba(233,245,239,.85)}
+.chk{display:inline-flex;gap:5px;align-items:center;margin:0;color:inherit;font-size:13px}
+.card{box-shadow:0 1px 2px rgba(16,24,20,.04),0 6px 16px -10px rgba(16,24,20,.18);transition:transform .15s ease}
+.card:hover{transform:translateY(-2px)}
+.card .lbl{font-weight:500}
+.card .val{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.panel{box-shadow:0 1px 2px rgba(16,24,20,.04),0 8px 22px -14px rgba(16,24,20,.2);border-radius:18px}
+h2{display:flex;align-items:center;gap:9px}
+h2::before{content:"";width:4px;height:18px;border-radius:2px;background:linear-gradient(var(--accent),#5fe0a8)}
+tbody tr:hover td{background:var(--accent-soft)}
+tbody tr:hover td.total[class*="t-"]{filter:brightness(1.06)}
+.ins-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ins{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,var(--card),var(--bg))}
+.ins .lbl{font-size:12px;color:var(--muted)}
+.ins .main{font-size:20px;font-weight:700;margin-top:2px}
+.ins .main small{font-size:13px;color:var(--muted);font-weight:500}
+.ins .subv{font-size:12.5px;color:var(--muted);font-weight:600}
+.ins .subv.up{color:var(--up)} .ins .subv.down{color:var(--down)}
+.sync-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.sync-row input{flex:1;min-width:180px;direction:ltr}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.setwrap{flex-basis:100%}
+.setwrap summary{display:inline-block;cursor:pointer;font-size:12px;color:rgba(233,245,239,.75);padding:4px 12px;border:1px solid rgba(255,255,255,.14);border-radius:99px;background:rgba(255,255,255,.06);list-style:none}
+.setwrap summary::-webkit-details-marker{display:none}
+.setwrap summary::before{content:"⚙ "}
+.setwrap .settings{margin-top:10px}
+@media (min-width:900px){.ins-grid{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:640px){table.sticky1 td:first-child .nm{max-width:110px;overflow:hidden;text-overflow:ellipsis}}
+/* phones */
+@media (max-width:640px){
+  body{font-size:14px}
+  .wrap{padding:calc(10px + env(safe-area-inset-top)) 10px 40px}
+  .hero{border-radius:16px;padding:16px 16px 12px}
+  .hero h1{font-size:21px}
+  .logo{width:38px;height:38px}
+  .hero-top{align-items:flex-start}
+  .hero-val{width:100%;text-align:right}
+  .hero-val .lbl,.hero-val .cost{text-align:right}
+  .hero-val .big{font-size:30px;text-align:right}
+  .hero-val .chg{text-align:right}
+  .ticker{margin:12px -16px 10px}
+  .hero .settings{gap:6px;font-size:12px}
+  .cards{grid-template-columns:1fr 1fr;gap:8px}
+  .card{padding:12px}
+  .card .val{font-size:18px}
+  .card .lbl{font-size:12px}
+  .card:hover{transform:none}
+  .panel{padding:14px 12px;border-radius:14px}
+  .ins-grid{grid-template-columns:1fr 1fr}
+  td,th{padding:8px 7px}
+  td{font-size:13px}
+  table.sticky1 td:first-child,table.sticky1 th:first-child{position:sticky;right:0;z-index:1;background:var(--card);box-shadow:-6px 0 8px -6px rgba(0,0,0,.18)}
+}
 .chk{display:inline-flex;align-items:center;gap:4px;margin:0;color:var(--muted)}
 </style>
 </head>
@@ -162,7 +251,9 @@ function th(table, key, label){
 const LS_OPEN = 'portfolio-tracker-open-sales';
 let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.getItem(LS_OPEN) || '[]')); } catch(e){}
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
-const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes';
+const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes', LS_SYNC = 'portfolio-tracker-sync';
+let settingsOpen = window.innerWidth > 640;
+let SYNC = {}; try { SYNC = JSON.parse(localStorage.getItem(LS_SYNC) || '{}') || {}; } catch(e){}
 
 // ---- live quotes (kept in memory + browser cache, never inside the saved page) ----
 let Q = {}; // yahooSymbol -> {price, prev, cur, name, t}
@@ -315,7 +406,7 @@ function donut(items){
 }
 
 function statusText(){
-  return mode === 'artifact' ? 'השינויים נשמרים אוטומטית' : mode === 'local' ? 'נשמר בדפדפן הזה' : mode === 'saving' ? 'שומר…' : mode === 'error' ? 'השמירה נכשלה' : 'טוען…';
+  return mode === 'artifact' ? 'השינויים נשמרים אוטומטית' : mode === 'local' ? (SYNC.token ? 'נשמר ומסונכרן' : 'נשמר בדפדפן הזה') : mode === 'saving' ? 'שומר…' : mode === 'error' ? 'השמירה נכשלה' : 'טוען…';
 }
 function quoteText(){
   if (!Object.keys(S.stocks).length) return '';
@@ -323,6 +414,41 @@ function quoteText(){
   if (quoteState === 'error') return 'לא הצלחתי למשוך מחירים חיים';
   if (quoteTime) return 'מחירים מ-' + dmy(new Date(quoteTime).toISOString().slice(0,10)).slice(0,5) + ' ' + hm(quoteTime);
   return quoteTime ? 'מחירים מ-' + hm(quoteTime) : '';
+}
+
+// Scrolling strip of held stocks with today's move.
+function ticker(open){
+  const items = open.filter(p => p.price != null).sort((a,b) => toBase(b.value,b.cur) - toBase(a.value,a.cur));
+  if (items.length < 3) return '';
+  const one = items.map(p => `<span class="tk"><b>${esc(p.sym)}</b> ${fmt(p.price, p.cur)} <em class="${cls(p.dayChg)}">${p.dayChg != null ? (p.dayChg >= 0 ? '▲' : '▼') + ' ' + (Math.abs(p.dayChg)*100).toFixed(2) + '%' : '—'}</em></span>`).join('');
+  return `<div class="ticker" aria-label="תנועות היום"><div class="tk-track" style="animation-duration:${Math.max(30, items.length * 3)}s">${one}${one}</div></div>`;
+}
+// A row of small "did you know" tiles computed from the portfolio.
+function insights(open, sales, tot, B){
+  if (!open.length) return '';
+  const L = v => `<span dir="ltr">${v}</span>`;
+  const tile = (lbl, main, sub, c) => `<div class="ins"><div class="lbl">${lbl}</div><div class="main">${main}</div><div class="subv ${c || ''}">${sub}</div></div>`;
+  const by = (arr, f) => arr.filter(p => f(p) != null && isFinite(f(p))).sort((a,b) => f(b) - f(a));
+  const day = by(open, p => p.dayChg), ret = by(open, p => p.unrealPct);
+  const vals = open.map(p => ({p, v: toBase(p.value, p.cur)})).sort((a,b) => b.v - a.v);
+  const top5 = vals.slice(0,5).reduce((a,x) => a + x.v, 0);
+  const inProfit = open.filter(p => p.unreal > 0).length;
+  const g = {}; sales.forEach(x => { g[x.sym] = (g[x.sym] || 0) + toBase(x.profit, x.cur); });
+  const gs = Object.values(g), wins = gs.filter(v => v > 0).length;
+  const t = [];
+  if (day.length){ const b = day[0], w = day[day.length-1];
+    t.push(tile('המובילה היום', esc(b.sym), L(pct(b.dayChg)), cls(b.dayChg)));
+    t.push(tile('החלשה היום', esc(w.sym), L(pct(w.dayChg)), cls(w.dayChg))); }
+  if (ret.length){ const b = ret[0], w = ret[ret.length-1];
+    t.push(tile('הכי רווחית בתיק', esc(b.sym), L(pct(b.unrealPct)), cls(b.unrealPct)));
+    t.push(tile('הכי חלשה בתיק', esc(w.sym), L(pct(w.unrealPct)), cls(w.unrealPct))); }
+  if (tot.value > 0){
+    t.push(tile('האחזקה הגדולה', esc(vals[0].p.sym), (vals[0].v/tot.value*100).toFixed(1) + '% מהתיק'));
+    t.push(tile('ריכוזיות', (top5/tot.value*100).toFixed(0) + '%', '5 האחזקות הגדולות'));
+  }
+  t.push(tile('מניות ברווח', `${inProfit}<small>/${open.length}</small>`, `${open.length - inProfit} בהפסד`));
+  if (gs.length) t.push(tile('אחוז הצלחה במכירות', (wins/gs.length*100).toFixed(0) + '%', `${wins} מתוך ${gs.length} מניות שנמכרו ברווח`));
+  return `<div class="panel insights"><h2>תובנות</h2><div class="ins-grid">${t.join('')}</div></div>`;
 }
 
 function render(keepForm){
@@ -444,11 +570,27 @@ function render(keepForm){
     ? `input.${[...ae.classList].join('.')}[data-${ae.dataset.id ? 'id' : 'sym'}="${CSS.escape(ae.dataset.id || ae.dataset.sym)}"]` : null;
   app.innerHTML = `
   <div class="wrap">
-    <header>
-      <div>
-        <h1>תיק המניות שלי</h1>
-        <div class="sub">${open.length} מניות בתיק${closed.length ? ` · ${closed.length} נמכרו` : ''}</div>
+    <header class="hero">
+      <div class="hero-top">
+        <div class="brand">
+          <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M5 23 L13 15 L18 19 L27 9" fill="none" stroke="#5fe0a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="9" r="2.6" fill="#5fe0a8"/></svg></div>
+          <div>
+            <h1>תיק המניות שלי</h1>
+            <div class="sub">${open.length} מניות בתיק${closed.length ? ` · ${closed.length} נמכרו` : ''}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
+          </div>
+        </div>
+        <div class="hero-val">
+          <div class="lbl">שווי התיק</div>
+          <div class="big">${fmt(tot.value, B)}</div>
+          <div class="cost">עלות ${fmt(tot.cost, B)}</div>
+          <div class="chg ${cls(tot.day)}">${tot.dayBase ? `${tot.day >= 0 ? '▲' : '▼'} ${fmtSigned(tot.day, B)} (${pct(tot.day/tot.dayBase)}) היום` : ''}</div>
+        </div>
       </div>
+      ${ticker(open)}
+      <div class="hero-meta">
+        <span class="status q ${quoteState==='error'?'err':quoteTime&&quoteState==='ok'?'live':''}" ${qt?'':'hidden'}>${esc(qt)}</span>
+        <span class="status s ${mode==='error'?'err':''}">${statusText()}</span>
+        <details class="setwrap" id="setwrap" ${settingsOpen ? 'open' : ''}><summary>הגדרות</summary>
       <div class="settings">
         <span>מטבע תצוגה</span>
         <select class="basesel" id="base"><option value="ILS" ${B==='ILS'?'selected':''}>₪ שקל</option><option value="USD" ${B==='USD'?'selected':''}>$ דולר</option></select>
@@ -457,13 +599,12 @@ function render(keepForm){
         <label class="chk"><input type="checkbox" id="fxAuto" ${S.fxAuto?'checked':''}> אוטומטי</label>
         <span>שיטת עלות</span>
         <select class="basesel" id="method" title="איך מחושבת העלות של מניות שנמכרו"><option value="fifo" ${S.method!=='avg'?'selected':''}>FIFO (ראשון נכנס ראשון יוצא)</option><option value="avg" ${S.method==='avg'?'selected':''}>מחיר ממוצע</option></select>
-        <span class="status q ${quoteState==='error'?'err':quoteTime&&quoteState==='ok'?'live':''}" ${qt?'':'hidden'}>${esc(qt)}</span>
-        <span class="status s ${mode==='error'?'err':''}">${statusText()}</span>
+      </div>
+        </details>
       </div>
     </header>
 
     <div class="cards">
-      <div class="card main"><div class="lbl">שווי התיק כרגע</div><div class="val">${fmt(tot.value, B)}</div><div class="small">עלות: ${fmt(tot.cost, B)}</div></div>
       <div class="card ${tot.dayBase ? 'tc ' + tier(tot.day/tot.dayBase) : ''}"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
       <div class="card tc ${tier(tot.cost ? tot.unreal/tot.cost : null)}"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
       <div class="card net tc ${cls(tot.realized)} ${tier(realCost ? tot.realized*(1 - TAX)/realCost : null)}"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">${realCost ? pct(tot.realized*(1 - TAX)/realCost) + ' · ' : ''}ממכירות</div></div>
@@ -471,6 +612,8 @@ function render(keepForm){
       <div class="card net tc ${cls(netUnreal)} ${tier(tot.cost ? netUnreal/tot.cost : null)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
       <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
+
+    ${insights(open, sales, tot, B)}
 
     <div class="panel">
       <div class="toolbar">
@@ -480,7 +623,7 @@ function render(keepForm){
           ${list.length ? `<button class="btn ghost" id="refreshBtn" type="button" ${quoteState==='loading'?'disabled':''}>רענן מחירים</button>` : ''}
         </div>
       </div>
-      ${list.length ? `<div class="tablewrap"><table>
+      ${list.length ? `<div class="tablewrap"><table class="sticky1">
         <thead><tr>${th('hold','sym','מניה')}${th('hold','qty','כמות')}${th('hold','avg','מחיר קנייה ממוצע')}${th('hold','price','מחיר נוכחי')}${th('hold','day','היום')}${th('hold','value','שווי')}${th('hold','unreal','רווח/הפסד')}${th('hold','pct','%')}${th('hold','net','רווח אחרי 25% מס')}${th('hold','netpct','% נטו')}${th('hold','div','סה"כ דיבידנדים')}${th('hold','total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
         <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות בשקלים.</div>
@@ -542,6 +685,17 @@ function render(keepForm){
         ${S.tx.length ? `<div class="tablewrap"><table>
           <thead><tr>${th('hist','date','תאריך')}${th('hist','type','סוג')}${th('hist','sym','מניה')}${th('hist','qty','פירוט')}${th('hist','total','סה"כ')}${th('hist','note','הערה')}<th></th></tr></thead>
           <tbody>${txRows}</tbody></table></div>` : `<div class="empty">אין עדיין פעולות</div>`}
+        <details style="margin-top:16px" ${SYNC.token ? '' : 'open'} id="syncBox">
+          <summary>סנכרון בין מכשירים</summary>
+          ${SYNC.token ? `
+            <p class="hint">מחובר. כל שינוי נשמר גם בקובץ פרטי בחשבון ה-GitHub שלך ומגיע לשאר המכשירים תוך דקה בערך. ${esc(syncText())}</p>
+            <div class="sync-row"><button class="btn ghost" id="syncNow" type="button">סנכרן עכשיו</button><button class="link danger" id="syncOff" type="button">נתק את המכשיר הזה</button></div>
+          ` : `
+            <p class="hint">הדבק כאן את מפתח ה-GitHub (Token עם הרשאת gist). המפתח נשמר רק בדפדפן הזה ונשלח רק ל-GitHub. עושים את זה פעם אחת בכל מכשיר.</p>
+            <div class="sync-row"><input id="syncToken" type="password" placeholder="ghp_..." autocomplete="off"><button class="btn ghost" id="syncOn" type="button">חבר</button></div>
+          `}
+          <div class="msg" id="smsg"></div>
+        </details>
         <details style="margin-top:16px">
           <summary>גיבוי ושחזור</summary>
           <p class="hint">העתק את הנתונים כדי לשמור גיבוי, או הדבק גיבוי קודם ולחץ "שחזר".</p>
@@ -680,6 +834,7 @@ function buildDoc(){
   return '<!DOCTYPE html>\n<html lang="he" dir="rtl">\n<head>' + HEAD_HTML + '<style id="css">' + css + '</style>\n</head>\n<body>\n<div id="app"></div>\n<script id="state" type="application/json">' + json + '</scr' + 'ipt>\n<script id="appcode">' + code + '</scr' + 'ipt>\n</body>\n</html>\n';
 }
 async function doSave(){
+  if (SYNC.token && dataJson() !== lastPushed) syncPush(false);
   saveLocal();
   if (artifactApi){
     const prev = mode; mode = 'saving'; refreshStatus();
@@ -706,6 +861,9 @@ app.addEventListener('click', e => {
   if (t.dataset.type){ const f = readForm(); txType = t.dataset.type; render(); writeForm(f); updateNewFields(); setMsg('msg',''); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
+  if (t.id === 'syncOn'){ const v = (app.querySelector('#syncToken') || {}).value || ''; syncConnect(v.trim()); return; }
+  if (t.id === 'syncNow'){ syncPull(true); return; }
+  if (t.id === 'syncOff'){ SYNC = {}; storeSync(); syncState = ''; render(true); return; }
   const gb = t.closest && t.closest('[data-grp]');
   if (gb){
     const k = gb.dataset.grp; openSales.has(k) ? openSales.delete(k) : openSales.add(k);
@@ -788,8 +946,84 @@ app.addEventListener('change', e => {
 });
 app.addEventListener('input', e => { if (e.target.id === 'f_sym'){ updateNewFields(); scheduleLookup(); } });
 app.addEventListener('submit', submitTx);
+app.addEventListener('toggle', e => { if (e.target.id === 'setwrap') settingsOpen = e.target.open; }, true);
 
 render();
+
+// ---- sync between devices through a secret GitHub gist (token kept only in this browser) ----
+const GIST_FILE = 'portfolio-tracker-data.json', GH = 'https://api.github.com';
+let syncState = '', syncTime = null, syncTimer = null, lastPushed = null;
+function storeSync(){ try { localStorage.setItem(LS_SYNC, JSON.stringify(SYNC)); } catch(e){} }
+function syncText(){
+  if (!SYNC.token) return '';
+  if (syncState === 'busy') return 'מסנכרן…';
+  if (syncState === 'error') return 'הסנכרון נכשל';
+  return syncTime ? 'מסונכרן ' + hm(syncTime) : 'סנכרון פעיל';
+}
+function gh(path, opts){
+  return fetch(GH + path, Object.assign({cache: 'no-store'}, opts, {headers: Object.assign({'Authorization': 'Bearer ' + SYNC.token, 'Accept': 'application/vnd.github+json'}, (opts && opts.headers) || {})}))
+    .then(r => { if (!r.ok) { const e = new Error('gh ' + r.status); e.status = r.status; throw e; } return r.json(); });
+}
+const dataJson = () => { const c = Object.assign({}, S); delete c._ts; return JSON.stringify(c); };
+async function readGist(g){
+  const f = g.files && g.files[GIST_FILE]; if (!f) return null;
+  let txt = f.content;
+  if (f.truncated){ txt = await fetch(f.raw_url, {cache: 'no-store'}).then(r => r.text()); }
+  try { const d = JSON.parse(txt); return d && Array.isArray(d.tx) ? d : null; } catch(e){ return null; }
+}
+function setSyncMsg(t, ok){ const m = app.querySelector('#smsg'); if (m){ m.textContent = t; m.className = 'msg' + (ok ? ' ok' : t ? ' err' : ''); } }
+async function syncConnect(token){
+  if (!token){ setSyncMsg('הדבק קודם את המפתח'); return; }
+  SYNC = {token}; syncState = 'busy'; setSyncMsg('מתחבר…', true);
+  try {
+    const list = await gh('/gists?per_page=100');
+    const found = list.find(g => g.files && g.files[GIST_FILE]);
+    if (found){
+      SYNC.gistId = found.id; storeSync();
+      const remote = await readGist(await gh('/gists/' + found.id));
+      if (remote && (!S.tx.length || (remote._ts || 0) >= (S._ts || 0))){ applyRemote(remote); }
+      else { await syncPush(true); }
+    } else {
+      S._ts = S._ts || Date.now();
+      const g = await gh('/gists', {method: 'POST', body: JSON.stringify({description: 'Stock portfolio tracker data (private)', public: false, files: {[GIST_FILE]: {content: JSON.stringify(S)}}})});
+      SYNC.gistId = g.id; storeSync(); lastPushed = dataJson();
+    }
+    syncState = 'ok'; syncTime = Date.now(); render(true); setSyncMsg('מחובר! הנתונים מסונכרנים.', true);
+  } catch(e){
+    syncState = 'error'; SYNC = {}; storeSync(); render(true);
+    setSyncMsg(e.status === 401 ? 'המפתח לא תקין. בדוק שהעתקת אותו במלואו.' : e.status === 403 || e.status === 404 ? 'למפתח אין הרשאת gist.' : 'לא הצלחתי להתחבר ל-GitHub. נסה שוב.');
+  }
+}
+function applyRemote(remote){
+  S = remote; if (S.fxAuto === undefined) S.fxAuto = true;
+  lastPushed = dataJson(); saveLocal(); render(true);
+}
+async function syncPull(manual){
+  if (!SYNC.token || !SYNC.gistId || syncState === 'busy') return;
+  syncState = 'busy'; refreshSyncLabel();
+  try {
+    const remote = await readGist(await gh('/gists/' + SYNC.gistId));
+    if (remote && (remote._ts || 0) > (S._ts || 0)) applyRemote(remote);
+    else if (dataJson() !== lastPushed) await syncPush(true);
+    syncState = 'ok'; syncTime = Date.now();
+  } catch(e){ syncState = 'error'; if (e.status === 404){ SYNC = {}; storeSync(); } }
+  refreshSyncLabel(); if (manual) render(true);
+}
+async function syncPush(now){
+  if (!SYNC.token || !SYNC.gistId) return;
+  const j = dataJson(); if (j === lastPushed) return;
+  if (!now){ clearTimeout(syncTimer); syncTimer = setTimeout(() => syncPush(true), 1500); return; }
+  S._ts = Date.now(); saveLocal();
+  try {
+    await gh('/gists/' + SYNC.gistId, {method: 'PATCH', body: JSON.stringify({files: {[GIST_FILE]: {content: JSON.stringify(S)}}})});
+    lastPushed = j; syncState = 'ok'; syncTime = Date.now();
+  } catch(e){ syncState = 'error'; }
+  refreshSyncLabel();
+}
+function refreshSyncLabel(){
+  const sub = app.querySelector('.hero .sub'); if (!sub) return;
+  sub.textContent = sub.textContent.replace(/ · (מסנכרן…|הסנכרון נכשל|מסונכרן \S+|סנכרון פעיל)$/, '') + (syncText() ? ' · ' + syncText() : '');
+}
 
 function loadLocal(){
   try { const ls = localStorage.getItem(LS_KEY); if (ls){ const d = JSON.parse(ls); if (d && Array.isArray(d.tx)) { S = d; if (S.fxAuto === undefined) S.fxAuto = true; render(true); } } } catch(e){}
@@ -800,11 +1034,15 @@ function loadLocal(){
   if (window.claude && window.claude.use){ try { api = await window.claude.use('artifact'); } catch(e){ api = null; } }
   if (api){ artifactApi = api; mode = 'artifact'; }
   else { mode = 'local'; loadLocal(); }
+  if (SYNC.token && SYNC.gistId){ syncPull(true); }
   refreshStatus();
   refreshQuotes();
 })();
 
 setInterval(() => { if (!document.hidden) refreshQuotes(); }, 5 * 60000);
+setInterval(() => { if (!document.hidden) syncPull(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPull(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (!quoteTime || Date.now() - quoteTime > 5 * 60000)) refreshQuotes(); });
 })();
 </script>
