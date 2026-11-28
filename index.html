@@ -58,9 +58,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 input[type=checkbox]{width:auto;accent-color:var(--accent)}
+.divIn{width:100px;direction:ltr;text-align:right;padding:5px 8px}
 .priceIn{width:110px;direction:ltr;text-align:right;padding:5px 8px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(2,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;background:transparent;padding:9px 4px;font:inherit;color:var(--muted);cursor:pointer}
 .seg button.on{background:var(--accent);color:#fff}
 .btn{margin-top:14px;width:100%;border:0;border-radius:10px;padding:11px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
@@ -110,67 +111,48 @@ let liveFx = null, quoteState = 'idle', quoteTime = null, needRender = false;
 try { const c = JSON.parse(localStorage.getItem(LS_Q) || 'null'); if (c && c.Q) { Q = c.Q; liveFx = c.fx || null; quoteTime = c.t || null; } } catch(e){}
 const saveQuoteCache = () => { try { localStorage.setItem(LS_Q, JSON.stringify({Q, fx: liveFx, t: quoteTime})); } catch(e){} };
 
-const PROXIES = [
-  u => u,
-  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
-  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-  u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
-];
-let goodProxy = 0;
+// Prices come from prices.json, which a GitHub Action refreshes every 15 minutes
+// for the symbols listed in symbols.txt. Browsers can't call Yahoo directly (no CORS).
+const REPO = 'asaf123virshuvski-png/stock-portfolio-tracker';
+const DATA_URL = `https://raw.githubusercontent.com/${REPO}/data/prices.json`;
+const SYMBOLS_EDIT_URL = `https://github.com/${REPO}/edit/main/symbols.txt`;
+let dataSyms = null; // symbols the price file covers
 async function getJSON(url){
-  for (let k = 0; k < PROXIES.length; k++){
-    const i = (goodProxy + k) % PROXIES.length;
-    try {
-      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
-      const r = await fetch(PROXIES[i](url), {signal: ctl.signal}); clearTimeout(tm);
-      if (!r.ok) continue;
-      const j = await r.json(); goodProxy = i; return j;
-    } catch(e){}
-  }
-  throw new Error('fetch failed');
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
+  try { const r = await fetch(url, {signal: ctl.signal}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(tm); }
 }
 const ySym = sym => { const st = S.stocks[sym] || {}; return (st.yahoo || (st.cur === 'ILS' ? sym + '.TA' : sym)).toUpperCase(); };
+// Direct Yahoo call: works only where the browser allows it; used as a bonus, never relied on.
 async function fetchQuote(ys){
-  const hosts = ['query1', 'query2'];
-  let lastErr;
-  for (const h of hosts){
-    try {
-      const j = await getJSON(`https://${h}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=5d&interval=1d`);
-      const m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
-      if (!m || typeof m.regularMarketPrice !== 'number') throw new Error('no data');
-      let div = 1, cur = m.currency;
-      if (cur === 'ILA'){ div = 100; cur = 'ILS'; } // Tel Aviv quotes come in agorot
-      const prev = m.chartPreviousClose ?? m.previousClose;
-      const closes = (((j.chart.result[0].indicators || {}).quote || [])[0] || {}).close || [];
-      const valid = closes.filter(x => typeof x === 'number');
-      // previous trading day's close: second-to-last daily close when available
-      const prevDay = valid.length >= 2 ? valid[valid.length - 2] : prev;
-      return {price: m.regularMarketPrice / div, prev: prevDay != null ? prevDay / div : null, cur, name: m.longName || m.shortName || '', t: (m.regularMarketTime || 0) * 1000};
-    } catch(e){ lastErr = e; }
-  }
-  throw lastErr;
-}
-async function fetchFx(){
-  try { const j = await getJSON('https://open.er-api.com/v6/latest/USD'); if (j && j.rates && j.rates.ILS) return j.rates.ILS; } catch(e){}
-  try { const j = await getJSON('https://api.frankfurter.app/latest?from=USD&to=ILS'); if (j && j.rates && j.rates.ILS) return j.rates.ILS; } catch(e){}
-  return null;
+  const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=5d&interval=1d`);
+  const m = j.chart.result[0].meta;
+  let div = 1, cur = m.currency;
+  if (cur === 'ILA'){ div = 100; cur = 'ILS'; }
+  const closes = ((((j.chart.result[0].indicators || {}).quote || [])[0] || {}).close || []).filter(x => typeof x === 'number');
+  const prev = closes.length >= 2 ? closes[closes.length - 2] : m.chartPreviousClose;
+  return {price: m.regularMarketPrice / div, prev: prev != null ? prev / div : null, cur, name: m.longName || m.shortName || '', t: (m.regularMarketTime || 0) * 1000};
 }
 let refreshing = false;
 async function refreshQuotes(){
   if (refreshing) return; refreshing = true;
-  const held = Object.keys(S.stocks);
   quoteState = 'loading'; refreshStatus();
-  let ok = 0, fail = 0;
-  const syms = [...new Set(held.map(ySym))];
-  await Promise.all([
-    ...syms.map(async ys => { try { Q[ys] = await fetchQuote(ys); ok++; } catch(e){ fail++; } }),
-    (async () => { const f = await fetchFx(); if (f) liveFx = f; })(),
-  ]);
-  quoteState = (fail && !ok && syms.length) ? 'error' : 'ok';
-  if (ok || liveFx) quoteTime = Date.now();
+  let ok = false;
+  try {
+    const d = await getJSON(DATA_URL + '?t=' + Math.floor(Date.now() / 60000));
+    if (d && d.quotes){
+      Object.assign(Q, d.quotes); dataSyms = Object.keys(d.quotes);
+      if (d.fx) liveFx = d.fx;
+      quoteTime = Math.max(...Object.values(d.quotes).map(q => q.t || 0), 0) || Date.parse(d.updated) || Date.now();
+      ok = true;
+    }
+  } catch(e){}
+  if (!liveFx){ try { const j = await getJSON('https://open.er-api.com/v6/latest/USD'); if (j && j.rates && j.rates.ILS) liveFx = j.rates.ILS; } catch(e){} }
+  quoteState = ok ? 'ok' : 'error';
   saveQuoteCache(); refreshing = false;
   safeRender();
 }
+const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && !Q[ySym(s)]).map(ySym))] : [];
 const fxRate = () => (S.fxAuto && liveFx) ? liveFx : (Number(S.fx) || 1);
 function priceOf(sym){
   const st = S.stocks[sym] || {}; const q = Q[ySym(sym)];
@@ -218,6 +200,9 @@ function compute(){
   for (const p of Object.values(pos)){
     const st = S.stocks[p.sym] || {};
     const pr = priceOf(p.sym);
+    // Dividends: a running total the user types in the table wins over individual dividend records.
+    if (st.divTotal != null) p.div = st.divTotal;
+    p.divDate = st.divDate;
     p.cur = st.cur || 'USD'; p.name = st.name || ''; p.price = pr.price; p.prev = pr.prev; p.src = pr.src; p.priceDate = pr.date; p.priceT = pr.t; p.manual = !!st.manual;
     p.avg = p.qty > 0 ? p.cost/p.qty : null;
     p.value = p.qty * (p.price || 0);
@@ -260,6 +245,7 @@ function quoteText(){
   if (!Object.keys(S.stocks).length) return '';
   if (quoteState === 'loading') return 'מעדכן מחירים…';
   if (quoteState === 'error') return 'לא הצלחתי למשוך מחירים חיים';
+  if (quoteTime) return 'מחירים מ-' + dmy(new Date(quoteTime).toISOString().slice(0,10)).slice(0,5) + ' ' + hm(quoteTime);
   return quoteTime ? 'מחירים מ-' + hm(quoteTime) : '';
 }
 
@@ -285,7 +271,7 @@ function render(keepForm){
       <td class="num">${fmt(p.value, p.cur)}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal, p.cur) : '—'}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? pct(p.unrealPct) : '—'}</td>
-      <td class="num">${p.div ? fmt(p.div, p.cur) : '—'}</td>
+      <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}${p.divDate ? (p.div && p.cost > 0 ? ' · ' : '') + 'עודכן ' + esc(dmy(p.divDate)) : ''}</div></td>
     </tr>`;
   }).join('');
 
@@ -346,7 +332,7 @@ function render(keepForm){
       <div class="card"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
       <div class="card"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
       <div class="card"><div class="lbl">רווח שכבר מומש</div><div class="val ${cls(tot.realized)}">${fmtSigned(tot.realized, B)}</div><div class="small">ממכירות</div></div>
-      <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div></div>
+      <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
       <div class="card"><div class="lbl">תשואה כוללת</div><div class="val ${cls(totalReturn)}">${fmtSigned(totalReturn, B)}</div><div class="small">כולל מכירות ודיבידנדים</div></div>
     </div>
 
@@ -359,9 +345,10 @@ function render(keepForm){
         </div>
       </div>
       ${list.length ? `<div class="tablewrap"><table>
-        <thead><tr><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר נוכחי</th><th>היום</th><th>שווי</th><th>רווח/הפסד</th><th>%</th><th>דיבידנדים</th></tr></thead>
+        <thead><tr><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר נוכחי</th><th>היום</th><th>שווי</th><th>רווח/הפסד</th><th>%</th><th>סה"כ דיבידנדים</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
-        <div class="hint">המחירים מתעדכנים לבד כל דקה (באיחור של כ-15 דקות). כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". מניות ישראליות מוצגות בשקלים.</div>`
+        <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות בשקלים.</div>
+        ${missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.</div>`}
     </div>
 
@@ -373,7 +360,6 @@ function render(keepForm){
         <div class="seg" role="tablist">
           <button data-type="buy" class="${txType==='buy'?'on':''}">קנייה</button>
           <button data-type="sell" class="${txType==='sell'?'on':''}">מכירה</button>
-          <button data-type="dividend" class="${txType==='dividend'?'on':''}">דיבידנד</button>
         </div>
         <form id="txForm" autocomplete="off">
           <label for="f_sym">סימול המניה</label>
@@ -474,7 +460,7 @@ function scheduleLookup(){
     const ys = curEl.value === 'ILS' ? sym + '.TA' : sym;
     const seq = ++lookupSeq; out.textContent = 'מחפש…';
     try {
-      const q = await fetchQuote(ys);
+      const q = Q[ys] || await fetchQuote(ys);
       if (seq !== lookupSeq) return;
       Q[ys] = q;
       out.textContent = `${q.name || sym} · מחיר עכשיו ${fmt(q.price, q.cur)}`;
@@ -482,7 +468,7 @@ function scheduleLookup(){
       const pr = document.getElementById('f_price'); if (pr && !pr.value) pr.placeholder = String(+q.price.toFixed(4));
     } catch(e){
       if (seq !== lookupSeq) return;
-      out.textContent = 'לא מצאתי את הסימול. אפשר להמשיך, ולהזין מחיר ידנית.';
+      out.textContent = 'אחרי ההוספה, הוסף את הסימול גם לרשימת המניות ב-GitHub כדי לקבל מחיר חי.';
     }
   }, 600);
 }
@@ -589,7 +575,14 @@ app.addEventListener('click', e => {
 });
 app.addEventListener('change', e => {
   const t = e.target;
-  if (t.classList.contains('priceIn')){
+  if (t.classList.contains('divIn')){
+    const st = S.stocks[t.dataset.sym]; if (!st) return;
+    const raw = t.value.trim(), v = parseFloat(raw);
+    if (raw === ''){ st.divTotal = 0; st.divDate = today(); }
+    else if (v >= 0){ st.divTotal = v; st.divDate = today(); }
+    else return;
+    render(true); save();
+  } else if (t.classList.contains('priceIn')){
     const v = parseFloat(t.value), st = S.stocks[t.dataset.sym];
     if (st && v >= 0){ st.price = v; st.priceDate = today(); st.manual = true; render(true); save(); }
   } else if (t.id === 'base'){ S.base = t.value; render(true); save(); }
@@ -615,8 +608,8 @@ function loadLocal(){
   refreshQuotes();
 })();
 
-setInterval(() => { if (!document.hidden) refreshQuotes(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && (!quoteTime || Date.now() - quoteTime > 60000)) refreshQuotes(); });
+setInterval(() => { if (!document.hidden) refreshQuotes(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (!quoteTime || Date.now() - quoteTime > 5 * 60000)) refreshQuotes(); });
 })();
 </script>
 </body>
