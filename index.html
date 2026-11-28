@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תיק המניות שלי</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style id="css">
+:root{
+  --bg:#f6f5f1; --card:#ffffff; --ink:#1d2321; --muted:#6b736f; --line:#e4e2db;
+  --accent:#1f5f4a; --accent-soft:#e3efe9; --up:#167a4c; --down:#b4372f; --warn:#9a6b00;
+  --radius:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#141716;--card:#1c201f;--ink:#e9ece9;--muted:#9aa39e;--line:#2c3230;
+    --accent:#5fbf98;--accent-soft:#1f2f29;--up:#4fc98d;--down:#f0786d;--warn:#e2b04a;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Rubik,system-ui,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:22px}
+h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}
+h2{margin:0 0 14px;font-size:18px;font-weight:600}
+.sub{color:var(--muted);font-size:13px}
+.status{font-size:12px;color:var(--muted);padding:4px 10px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+.status.err{color:var(--warn);border-color:var(--warn)}
+.settings{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+.card .lbl{font-size:13px;color:var(--muted);margin-bottom:4px}
+.card .val{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.card.main{background:var(--accent);color:#fff;border-color:var(--accent)}
+.card.main .lbl{color:rgba(255,255,255,.8)}
+.card .small{font-size:12px;color:var(--muted);direction:ltr;text-align:right}
+.card.main .small{color:rgba(255,255,255,.85)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:22px}
+.grid2{display:grid;grid-template-columns:1fr;gap:22px}
+@media(min-width:900px){.grid2{grid-template-columns:360px 1fr}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--muted);font-size:12.5px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td.num{direction:ltr;text-align:right}
+.sym{font-weight:600}
+.nm{font-size:12px;color:var(--muted)}
+.up{color:var(--up)} .down{color:var(--down)}
+.closed td{opacity:.55}
+.tablewrap{overflow-x:auto}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.priceIn{width:110px;direction:ltr;text-align:right;padding:5px 8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:9px 4px;font:inherit;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+.btn{margin-top:14px;width:100%;border:0;border-radius:10px;padding:11px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);width:auto;padding:7px 14px;margin:0}
+.link{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;font-size:12.5px;padding:2px 6px;border-radius:6px}
+.link:hover{background:var(--accent-soft);color:var(--ink)}
+.link.danger{color:var(--down)}
+.msg{font-size:13px;margin-top:10px;min-height:1.2em}
+.msg.err{color:var(--down)} .msg.ok{color:var(--up)}
+.tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;font-weight:500}
+.tag.buy{background:#e3efe9;color:#1f5f4a} .tag.sell{background:#f6e3e1;color:#9b2f28} .tag.dividend{background:#f4ecd8;color:#7a5a00}
+.empty{color:var(--muted);text-align:center;padding:28px 10px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.toolbar h2{margin:0}
+.hint{font-size:12px;color:var(--muted);margin-top:8px}
+details summary{cursor:pointer;color:var(--muted);font-size:14px}
+textarea{min-height:90px;direction:ltr;font-family:ui-monospace,monospace;font-size:12px}
+.fx{width:80px;direction:ltr;padding:5px 8px}
+.basesel{width:auto;padding:5px 8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="state" type="application/json">{"base":"ILS","fx":3.7,"stocks":{},"tx":[]}</script>
+<script id="appcode">
+(function(){
+const HEAD_HTML = '\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>תיק המניות שלי</title>\n<link rel="preconnect" href="https://fonts.googleapis.com">\n<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">\n';
+let S = JSON.parse(document.getElementById('state').textContent);
+let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
+const LS_KEY = 'portfolio-tracker-state';
+
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toISOString().slice(0,10);
+const CUR = {ILS:'₪', USD:'$'};
+const fmt = (v, cur, digits=2) => {
+  if (v == null || isNaN(v)) return '—';
+  const s = Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});
+  return (v < 0 ? '-' : '') + (cur ? CUR[cur] : '') + s;
+};
+const fmtSigned = (v, cur) => (v > 0 ? '+' : '') + fmt(v, cur);
+const pct = v => (v == null || !isFinite(v)) ? '—' : (v > 0 ? '+' : '') + (v*100).toFixed(2) + '%';
+const cls = v => v > 0.0000001 ? 'up' : v < -0.0000001 ? 'down' : '';
+const toBase = (v, cur) => {
+  if (cur === S.base) return v;
+  const fx = Number(S.fx) || 1;
+  return cur === 'USD' ? v * fx : v / fx;
+};
+
+function compute(){
+  const pos = {};
+  const txs = [...S.tx].sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id);
+  for (const t of txs){
+    const p = pos[t.sym] ||= {sym:t.sym, qty:0, cost:0, realized:0, div:0, bought:0};
+    if (t.type === 'buy'){ p.cost += t.qty*t.price + (t.fee||0); p.qty += t.qty; p.bought += t.qty; }
+    else if (t.type === 'sell'){
+      const avg = p.qty > 0 ? p.cost/p.qty : 0;
+      const removed = avg * t.qty;
+      p.realized += t.qty*t.price - (t.fee||0) - removed;
+      p.cost -= removed; p.qty -= t.qty;
+      if (Math.abs(p.qty) < 1e-9){ p.qty = 0; p.cost = 0; }
+    } else if (t.type === 'dividend'){ p.div += t.amount; }
+  }
+  const tot = {value:0, cost:0, unreal:0, realized:0, div:0};
+  for (const p of Object.values(pos)){
+    const st = S.stocks[p.sym] || {};
+    p.cur = st.cur || 'USD'; p.name = st.name || ''; p.price = st.price; p.priceDate = st.priceDate;
+    p.avg = p.qty > 0 ? p.cost/p.qty : null;
+    p.value = p.qty * (p.price || 0);
+    p.unreal = p.qty > 0 ? p.value - p.cost : 0;
+    p.unrealPct = p.cost > 0 ? p.unreal/p.cost : null;
+    p.total = p.unreal + p.realized + p.div;
+    tot.value += toBase(p.value, p.cur); tot.cost += toBase(p.cost, p.cur);
+    tot.unreal += toBase(p.unreal, p.cur); tot.realized += toBase(p.realized, p.cur); tot.div += toBase(p.div, p.cur);
+  }
+  return {pos, tot};
+}
+
+function render(keepForm){
+  const formState = keepForm ? readForm() : null;
+  const {pos, tot} = compute();
+  const list = Object.values(pos).sort((a,b) => toBase(b.value,b.cur) - toBase(a.value,a.cur));
+  const open = list.filter(p => p.qty > 0), closed = list.filter(p => p.qty <= 0);
+  const B = S.base;
+  const totalReturn = tot.unreal + tot.realized + tot.div;
+  const statusTxt = mode === 'artifact' ? 'השינויים נשמרים אוטומטית' : mode === 'local' ? 'נשמר רק בדפדפן הזה' : mode === 'saving' ? 'שומר…' : mode === 'error' ? 'השמירה נכשלה' : 'טוען…';
+
+  const rows = (showClosed ? list : open).map(p => `
+    <tr class="${p.qty<=0?'closed':''}">
+      <td><div class="sym">${esc(p.sym)}</div><div class="nm">${esc(p.name)}${p.qty<=0?' · נמכרה':''}</div></td>
+      <td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
+      <td class="num">${fmt(p.avg, p.cur)}</td>
+      <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.price ?? ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${p.priceDate ? 'עודכן ' + esc(p.priceDate.split('-').reverse().join('/')) : ''}</div></td>
+      <td class="num">${fmt(p.value, p.cur)}</td>
+      <td class="num ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal, p.cur) : '—'}</td>
+      <td class="num ${cls(p.unreal)}">${p.qty>0 ? pct(p.unrealPct) : '—'}</td>
+      <td class="num ${cls(p.realized)}">${p.realized ? fmtSigned(p.realized, p.cur) : '—'}</td>
+      <td class="num">${p.div ? fmt(p.div, p.cur) : '—'}</td>
+    </tr>`).join('');
+
+  const txRows = [...S.tx].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id).map(t => {
+    const cur = (S.stocks[t.sym]||{}).cur || 'USD';
+    const label = {buy:'קנייה', sell:'מכירה', dividend:'דיבידנד'}[t.type];
+    const detail = t.type === 'dividend' ? fmt(t.amount, cur) : `${t.qty} × ${fmt(t.price, cur)}${t.fee ? ' + עמלה ' + fmt(t.fee, cur) : ''}`;
+    const total = t.type === 'dividend' ? t.amount : t.qty*t.price + (t.type==='buy'?1:-1)*(t.fee||0);
+    return `<tr>
+      <td>${esc(t.date.split('-').reverse().join('/'))}</td>
+      <td><span class="tag ${t.type}">${label}</span></td>
+      <td class="sym">${esc(t.sym)}</td>
+      <td class="num">${detail}</td>
+      <td class="num">${fmt(total, cur)}</td>
+      <td class="nm">${esc(t.note||'')}</td>
+      <td><button class="link danger" data-del="${t.id}">${pendingDelete===t.id?'בטוח? לחץ שוב':'מחק'}</button></td>
+    </tr>`;
+  }).join('');
+
+  const syms = Object.keys(S.stocks).sort();
+  app.innerHTML = `
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>תיק המניות שלי</h1>
+        <div class="sub">${open.length} מניות בתיק${closed.length ? ` · ${closed.length} נמכרו` : ''}</div>
+      </div>
+      <div class="settings">
+        <span>מטבע תצוגה</span>
+        <select class="basesel" id="base"><option value="ILS" ${B==='ILS'?'selected':''}>₪ שקל</option><option value="USD" ${B==='USD'?'selected':''}>$ דולר</option></select>
+        <span>שער דולר</span>
+        <input class="fx" id="fx" type="number" step="0.001" min="0" value="${esc(S.fx)}">
+        <span class="status ${mode==='error'?'err':''}">${statusTxt}</span>
+      </div>
+    </header>
+
+    <div class="cards">
+      <div class="card main"><div class="lbl">שווי התיק כרגע</div><div class="val">${fmt(tot.value, B)}</div><div class="small">עלות: ${fmt(tot.cost, B)}</div></div>
+      <div class="card"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
+      <div class="card"><div class="lbl">רווח ממכירות</div><div class="val ${cls(tot.realized)}">${fmtSigned(tot.realized, B)}</div></div>
+      <div class="card"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div></div>
+      <div class="card"><div class="lbl">תשואה כוללת</div><div class="val ${cls(totalReturn)}">${fmtSigned(totalReturn, B)}</div><div class="small">כולל מכירות ודיבידנדים</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <h2>המניות שלי</h2>
+        ${closed.length ? `<button class="link" id="toggleClosed">${showClosed?'הסתר מניות שנמכרו':'הצג גם מניות שנמכרו'}</button>` : ''}
+      </div>
+      ${list.length ? `<div class="tablewrap"><table>
+        <thead><tr><th>מניה</th><th>כמות</th><th>מחיר קנייה ממוצע</th><th>מחיר נוכחי</th><th>שווי</th><th>רווח/הפסד</th><th>%</th><th>רווח ממכירות</th><th>דיבידנדים</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="9" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
+        <div class="hint">כדי לעדכן מחיר, הקלד אותו בעמודת "מחיר נוכחי". מניות ישראליות: הזן מחיר בשקלים (לא באגורות).</div>`
+      : `<div class="empty">עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.</div>`}
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>פעולה חדשה</h2>
+        <div class="seg" role="tablist">
+          <button data-type="buy" class="${txType==='buy'?'on':''}">קנייה</button>
+          <button data-type="sell" class="${txType==='sell'?'on':''}">מכירה</button>
+          <button data-type="dividend" class="${txType==='dividend'?'on':''}">דיבידנד</button>
+        </div>
+        <form id="txForm" autocomplete="off">
+          <label for="f_sym">סימול המניה</label>
+          <input id="f_sym" list="symlist" placeholder="לדוגמה AAPL או TEVA" required>
+          <datalist id="symlist">${syms.map(s=>`<option value="${esc(s)}">${esc(S.stocks[s].name||'')}</option>`).join('')}</datalist>
+          <div id="newFields" style="display:none">
+            <div class="row">
+              <div><label for="f_name">שם (לא חובה)</label><input id="f_name" placeholder="Apple"></div>
+              <div><label for="f_cur">מטבע</label><select id="f_cur"><option value="USD">$ דולר</option><option value="ILS">₪ שקל</option></select></div>
+            </div>
+          </div>
+          <label for="f_date">תאריך</label>
+          <input id="f_date" type="date" value="${today()}" required>
+          ${txType === 'dividend' ? `
+            <label for="f_amount">סכום שהתקבל (נטו)</label>
+            <input id="f_amount" type="number" step="any" min="0" required>
+          ` : `
+            <div class="row">
+              <div><label for="f_qty">כמות</label><input id="f_qty" type="number" step="any" min="0" required></div>
+              <div><label for="f_price">מחיר ליחידה</label><input id="f_price" type="number" step="any" min="0" required></div>
+            </div>
+            <label for="f_fee">עמלה (לא חובה)</label>
+            <input id="f_fee" type="number" step="any" min="0" placeholder="0">
+          `}
+          <label for="f_note">הערה (לא חובה)</label>
+          <input id="f_note">
+          <button class="btn" type="submit">${{buy:'הוסף קנייה',sell:'סמן מכירה',dividend:'הוסף דיבידנד'}[txType]}</button>
+          <div class="msg" id="msg"></div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>היסטוריית פעולות</h2>
+        ${S.tx.length ? `<div class="tablewrap"><table>
+          <thead><tr><th>תאריך</th><th>סוג</th><th>מניה</th><th>פירוט</th><th>סה"כ</th><th>הערה</th><th></th></tr></thead>
+          <tbody>${txRows}</tbody></table></div>` : `<div class="empty">אין עדיין פעולות</div>`}
+        <details style="margin-top:16px">
+          <summary>גיבוי ושחזור</summary>
+          <p class="hint">העתק את הנתונים כדי לשמור גיבוי, או הדבק גיבוי קודם ולחץ "שחזר".</p>
+          <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost" id="copyBtn" type="button">העתק גיבוי</button><button class="btn ghost" id="restoreBtn" type="button">שחזר מהטקסט</button></div>
+          <textarea id="backup" placeholder="הדבק כאן גיבוי"></textarea>
+          <div class="msg" id="bmsg"></div>
+        </details>
+      </div>
+    </div>
+  </div>`;
+
+  if (formState) writeForm(formState);
+  updateNewFields();
+}
+
+function readForm(){
+  const o = {};
+  app.querySelectorAll('#txForm input, #txForm select').forEach(el => { if (el.id) o[el.id] = el.value; });
+  return o;
+}
+function writeForm(o){
+  for (const [k,v] of Object.entries(o)){ const el = document.getElementById(k); if (el) el.value = v; }
+}
+function updateNewFields(){
+  const symEl = document.getElementById('f_sym'); if (!symEl) return;
+  const sym = symEl.value.trim().toUpperCase();
+  const isNew = txType === 'buy' && sym && !S.stocks[sym];
+  document.getElementById('newFields').style.display = isNew ? '' : 'none';
+}
+function setMsg(id, text, ok){
+  const el = document.getElementById(id); if (!el) return;
+  el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+
+function heldQty(sym){ return (compute().pos[sym] || {qty:0}).qty; }
+
+function submitTx(e){
+  e.preventDefault();
+  const sym = document.getElementById('f_sym').value.trim().toUpperCase();
+  const date = document.getElementById('f_date').value;
+  const note = document.getElementById('f_note').value.trim();
+  if (!sym) return setMsg('msg','צריך להזין סימול');
+  if (!date) return setMsg('msg','צריך לבחור תאריך');
+  const id = Date.now();
+  if (txType === 'dividend'){
+    const amount = parseFloat(document.getElementById('f_amount').value);
+    if (!S.stocks[sym]) return setMsg('msg','המניה הזו לא נמצאת בתיק');
+    if (!(amount > 0)) return setMsg('msg','צריך להזין סכום');
+    S.tx.push({id, type:'dividend', sym, date, amount, note});
+  } else {
+    const qty = parseFloat(document.getElementById('f_qty').value);
+    const price = parseFloat(document.getElementById('f_price').value);
+    const fee = parseFloat(document.getElementById('f_fee').value) || 0;
+    if (!(qty > 0) || !(price >= 0)) return setMsg('msg','צריך להזין כמות ומחיר');
+    if (txType === 'sell'){
+      if (!S.stocks[sym]) return setMsg('msg','המניה הזו לא נמצאת בתיק');
+      const held = heldQty(sym);
+      if (qty > held + 1e-9) return setMsg('msg',`יש לך רק ${held} יחידות של ${sym}`);
+    } else if (!S.stocks[sym]){
+      S.stocks[sym] = {name: document.getElementById('f_name').value.trim(), cur: document.getElementById('f_cur').value, price, priceDate: date};
+    }
+    S.tx.push({id, type:txType, sym, date, qty, price, fee, note});
+  }
+  const done = {buy:'הקנייה נוספה', sell:'המכירה נרשמה', dividend:'הדיבידנד נוסף'}[txType];
+  render(); setMsg('msg', done, true);
+  save();
+}
+
+function save(){
+  clearTimeout(publishTimer);
+  publishTimer = setTimeout(doSave, 700);
+}
+function buildDoc(){
+  const json = JSON.stringify(S).replace(/</g,'\\u003c');
+  const css = document.getElementById('css').textContent;
+  const code = document.getElementById('appcode').textContent;
+  return '<!DOCTYPE html>\n<html lang="he" dir="rtl">\n<head>' + HEAD_HTML + '<style id="css">' + css + '</style>\n</head>\n<body>\n<div id="app"></div>\n<script id="state" type="application/json">' + json + '</scr' + 'ipt>\n<script id="appcode">' + code + '</scr' + 'ipt>\n</body>\n</html>\n';
+}
+async function doSave(){
+  if (artifactApi){
+    const prev = mode; mode = 'saving'; refreshStatus();
+    try { await artifactApi.publish(buildDoc()); mode = 'artifact'; }
+    catch(err){
+      if (err && (err.code === 'not_granted' || err.code === 'not_writer')){ artifactApi = null; mode = 'local'; saveLocal(); }
+      else if (err && err.code === 'conflict'){ mode = prev; }
+      else { mode = 'error'; saveLocal(); }
+    }
+    refreshStatus();
+  } else { saveLocal(); }
+}
+function saveLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e){} }
+function refreshStatus(){
+  const el = app.querySelector('.status'); if (!el) return;
+  el.textContent = mode === 'artifact' ? 'השינויים נשמרים אוטומטית' : mode === 'local' ? 'נשמר רק בדפדפן הזה' : mode === 'saving' ? 'שומר…' : mode === 'error' ? 'השמירה נכשלה' : 'טוען…';
+  el.className = 'status' + (mode === 'error' ? ' err' : '');
+}
+
+app.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.type){ const f = readForm(); txType = t.dataset.type; render(); writeForm(f); updateNewFields(); setMsg('msg',''); return; }
+  if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
+  if (t.dataset.del){
+    const id = Number(t.dataset.del);
+    if (pendingDelete !== id){ pendingDelete = id; render(true); return; }
+    const tx = S.tx.find(x => x.id === id);
+    S.tx = S.tx.filter(x => x.id !== id); pendingDelete = null;
+    if (tx && !S.tx.some(x => x.sym === tx.sym)) delete S.stocks[tx.sym];
+    render(true); save(); return;
+  }
+  if (t.id === 'copyBtn'){
+    const txt = JSON.stringify(S);
+    const ta = document.getElementById('backup'); ta.value = txt;
+    navigator.clipboard.writeText(txt).then(() => setMsg('bmsg','הגיבוי הועתק', true), () => { ta.select(); setMsg('bmsg','סמן את הטקסט והעתק ידנית', true); });
+    return;
+  }
+  if (t.id === 'restoreBtn'){
+    try {
+      const d = JSON.parse(document.getElementById('backup').value);
+      if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
+      S = {base: d.base || 'ILS', fx: d.fx || 3.7, stocks: d.stocks, tx: d.tx};
+      render(); setMsg('bmsg','הנתונים שוחזרו', true); save();
+    } catch(_){ setMsg('bmsg','הטקסט לא נראה כמו גיבוי תקין'); }
+  }
+});
+app.addEventListener('change', e => {
+  const t = e.target;
+  if (t.classList.contains('priceIn')){
+    const v = parseFloat(t.value);
+    if (v >= 0){ S.stocks[t.dataset.sym].price = v; S.stocks[t.dataset.sym].priceDate = today(); render(true); save(); }
+  } else if (t.id === 'base'){ S.base = t.value; render(true); save(); }
+  else if (t.id === 'fx'){ const v = parseFloat(t.value); if (v > 0){ S.fx = v; render(true); save(); } }
+});
+app.addEventListener('input', e => { if (e.target.id === 'f_sym') updateNewFields(); });
+app.addEventListener('submit', submitTx);
+
+render();
+
+(async () => {
+  let api = null;
+  try { api = window.claude && window.claude.use ? await window.claude.use('artifact') : null; } catch(e){ api = null; }
+  if (api){ artifactApi = api; mode = 'artifact'; }
+  else {
+    mode = 'local';
+    try { const ls = localStorage.getItem(LS_KEY); if (ls){ const d = JSON.parse(ls); if (d && Array.isArray(d.tx)) { S = d; render(true); } } } catch(e){}
+  }
+  refreshStatus();
+})();
+})();
+</script>
+</body>
+</html>
