@@ -208,16 +208,28 @@ function compute(){
   const pos = {}, sales = [];
   const txs = [...S.tx].sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id);
   for (const t of txs){
-    const p = pos[t.sym] ||= {sym:t.sym, qty:0, cost:0, realized:0, div:0};
-    if (t.type === 'buy'){ p.cost += t.qty*t.price + (t.fee||0); p.qty += t.qty; }
+    const p = pos[t.sym] ||= {sym:t.sym, qty:0, cost:0, realized:0, div:0, lots:[]};
+    if (t.type === 'buy'){ p.cost += t.qty*t.price + (t.fee||0); p.qty += t.qty; p.lots.push({q: t.qty, c: t.qty*t.price + (t.fee||0)}); }
     else if (t.type === 'sell'){
-      const avg = p.qty > 0 ? p.cost/p.qty : 0;
-      const removed = avg * t.qty;
+      // Cost of the shares sold: FIFO takes the earliest purchases first; 'avg' uses the average cost of all shares held.
+      let removed;
+      if (S.method === 'avg'){
+        removed = (p.qty > 0 ? p.cost/p.qty : 0) * t.qty;
+        const k = p.qty > 0 ? (p.qty - t.qty)/p.qty : 0; p.lots.forEach(l => { l.q *= k; l.c *= k; });
+      } else {
+        removed = 0; let left = t.qty;
+        while (left > 1e-9 && p.lots.length){
+          const l = p.lots[0], take = Math.min(left, l.q), part = l.c * take / l.q;
+          removed += part; l.q -= take; l.c -= part; left -= take;
+          if (l.q < 1e-9) p.lots.shift();
+        }
+      }
+      const avg = t.qty > 0 ? removed / t.qty : 0;
       const profit = t.qty*t.price - (t.fee||0) - removed;
       p.realized += profit;
       sales.push({id:t.id, date:t.date, sym:t.sym, qty:t.qty, price:t.price, fee:t.fee||0, avg, cost:removed, profit, pct: removed > 0 ? profit/removed : null, div: t.div || 0});
       p.cost -= removed; p.qty -= t.qty;
-      if (Math.abs(p.qty) < 1e-9){ p.qty = 0; p.cost = 0; }
+      if (Math.abs(p.qty) < 1e-9){ p.qty = 0; p.cost = 0; p.lots = []; }
     } else if (t.type === 'dividend'){ p.div += t.amount; }
   }
   const tot = {value:0, cost:0, unreal:0, realized:0, div:0, day:0, dayBase:0};
@@ -370,6 +382,8 @@ function render(keepForm){
         <span>שער דולר</span>
         <input class="fx" id="fx" type="number" step="0.001" min="0" value="${esc(+fxRate().toFixed(4))}" ${S.fxAuto && liveFx ? 'disabled' : ''}>
         <label class="chk"><input type="checkbox" id="fxAuto" ${S.fxAuto?'checked':''}> אוטומטי</label>
+        <span>שיטת עלות</span>
+        <select class="basesel" id="method" title="איך מחושבת העלות של מניות שנמכרו"><option value="fifo" ${S.method!=='avg'?'selected':''}>FIFO (ראשון נכנס ראשון יוצא)</option><option value="avg" ${S.method==='avg'?'selected':''}>מחיר ממוצע</option></select>
         <span class="status q ${quoteState==='error'?'err':quoteTime&&quoteState==='ok'?'live':''}" ${qt?'':'hidden'}>${esc(qt)}</span>
         <span class="status s ${mode==='error'?'err':''}">${statusText()}</span>
       </div>
@@ -643,7 +657,7 @@ app.addEventListener('click', e => {
     try {
       const d = JSON.parse(document.getElementById('backup').value);
       if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
-      S = {base: d.base || 'ILS', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, stocks: d.stocks, tx: d.tx};
+      S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx};
       render(); setMsg('bmsg','הנתונים שוחזרו', true); save(); refreshQuotes();
     } catch(_){ setMsg('bmsg','הטקסט לא נראה כמו גיבוי תקין'); }
   }
@@ -667,6 +681,7 @@ app.addEventListener('change', e => {
     if (st && v >= 0){ st.price = v; st.priceDate = today(); st.manual = true; render(true); save(); }
   } else if (t.id === 'base'){ S.base = t.value; render(true); save(); }
   else if (t.id === 'fx'){ const v = parseFloat(t.value); if (v > 0){ S.fx = v; render(true); save(); } }
+  else if (t.id === 'method'){ S.method = t.value; render(true); save(); }
   else if (t.id === 'fxAuto'){ S.fxAuto = t.checked; if (!S.fxAuto && liveFx) S.fx = +liveFx.toFixed(4); render(true); save(); }
   else if (t.id === 'f_cur'){ scheduleLookup(); }
 });
