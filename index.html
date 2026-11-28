@@ -389,6 +389,11 @@ function render(keepForm){
 
   const syms = Object.keys(S.stocks).sort();
   const qt = quoteText();
+  // Re-rendering replaces the tables, so remember horizontal scroll and the focused cell input.
+  const scrolls = [...app.querySelectorAll('.tablewrap')].map(w => w.scrollLeft);
+  const winY = window.scrollY;
+  const ae = document.activeElement, focusSel = ae && app.contains(ae) && (ae.dataset.sym || ae.dataset.id)
+    ? `input.${[...ae.classList].join('.')}[data-${ae.dataset.id ? 'id' : 'sym'}="${CSS.escape(ae.dataset.id || ae.dataset.sym)}"]` : null;
   app.innerHTML = `
   <div class="wrap">
     <header>
@@ -503,6 +508,9 @@ function render(keepForm){
   if (formState) writeForm(formState);
   updateNewFields();
   addTopScrollbars();
+  app.querySelectorAll('.tablewrap').forEach((w, i) => { if (scrolls[i] != null) w.scrollLeft = scrolls[i]; });
+  if (focusSel){ const el = app.querySelector(focusSel); if (el) el.focus({preventScroll: true}); }
+  window.scrollTo(0, winY);
 }
 
 // A second horizontal scrollbar above each wide table, kept in sync with the one below it.
@@ -682,6 +690,19 @@ app.addEventListener('click', e => {
       render(); setMsg('bmsg','הנתונים שוחזרו', true); save(); refreshQuotes();
     } catch(_){ setMsg('bmsg','הטקסט לא נראה כמו גיבוי תקין'); }
   }
+});
+// Tab between cell inputs: commit this one (which re-renders) and then focus the next one in the fresh table.
+app.addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.key !== 'Tab' || !t.matches || !t.matches('input.divIn, input.priceIn')) return;
+  const cls = '.' + [...t.classList].join('.');
+  const all = [...app.querySelectorAll('input' + cls)], i = all.indexOf(t) + (e.shiftKey ? -1 : 1);
+  if (i < 0 || i >= all.length) return;
+  const nx = all[i], key = nx.dataset.id ? 'id' : 'sym';
+  const sel = `input${cls}[data-${key}="${CSS.escape(nx.dataset[key])}"]`;
+  e.preventDefault();
+  t.blur();
+  const el = app.querySelector(sel); if (el){ el.focus({preventScroll: true}); el.select(); }
 });
 app.addEventListener('change', e => {
   const t = e.target;
