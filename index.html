@@ -66,6 +66,7 @@ h2{margin:0 0 14px;font-size:18px;font-weight:600}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th{font-weight:500;color:var(--muted);font-size:12.5px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.sec{font-size:13px}
 tr:last-child td{border-bottom:none}
 th.sort{cursor:pointer;user-select:none}
 th.sort:hover{color:var(--ink)}
@@ -654,7 +655,7 @@ function tablesFor(L, O, C, SL, ils, B){
     ? `<div class="ilname">${esc(name || sym)}</div><div class="ilnum">${esc(sym)}${extra || ''}</div>`
     : `<div class="sym">${esc(sym)}</div><div class="nm">${esc(name)}${extra || ''}</div>`;
   const holdRows = sortRows(showClosed ? L : O, hk, {
-    sym: p => p.sym, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
+    sym: p => p.sym, sec: secKey, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
     value: p => T(p.value, p.cur), unreal: p => p.qty > 0 ? T(p.unreal, p.cur) : null,
     net: p => p.qty > 0 ? T(p.unreal, p.cur) : null, netpct: p => p.qty > 0 ? p.unrealPct : null,
     pct: p => p.qty > 0 ? p.unrealPct : null, div: p => T(p.div, p.cur), total: p => T(holdNet(p), p.cur),
@@ -666,7 +667,7 @@ function tablesFor(L, O, C, SL, ils, B){
     return `
     <tr class="${p.qty<=0?'closed':''}">
       <td>${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (ils ? ` <button class="link" data-editsym="${esc(p.sym)}">ערוך</button><button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
-      <td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
+      ${ils ? '' : secTd(p.sym)}<td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
       <td class="num">${U(p.avg, p.cur)}</td>
       <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}"${ils ? ' data-ag="1"' : ''} value="${p.price != null ? +(p.price * (ils ? 100 : 1)).toFixed(ils ? 2 : 4) : ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${badge} ${esc(when)}${back}</div></td>
       <td class="num ${cls(p.dayChg)}">${p.dayChg != null ? pct(p.dayChg) : '—'}</td>
@@ -691,7 +692,7 @@ function tablesFor(L, O, C, SL, ils, B){
     pct: g.cost > 0 ? g.profit/g.cost : null,
   }));
   const saleSorted = sortRows(groups.sort((a,b) => b.date.localeCompare(a.date)), sk, {
-    date: x => x.date, sym: x => x.sym, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
+    date: x => x.date, sym: x => x.sym, sec: secKey, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
     proceeds: x => T(x.proceeds, x.cur), profit: x => T(x.profit, x.cur), net: x => T(x.profit, x.cur), netpct: x => x.pct, pct: x => x.pct,
     now: x => x.now, div: x => T(x.div, x.cur), xfee: x => T(x.xfee, x.cur), total: x => T(saleNet(x), x.cur),
   });
@@ -716,21 +717,21 @@ function tablesFor(L, O, C, SL, ils, B){
   const saleRows = saleSorted.map(g => {
     if (g.items.length === 1){
       const s = Object.assign({}, g.items[0], {proceeds: g.proceeds});
-      return `<tr><td>${esc(dmy(s.date))}</td><td>${nameCell(s.sym, s.name, saleActs(s))}</td>${saleCells(s, divInput(s), feeInput(s))}</tr>${saleEditRow(s)}`;
+      return `<tr><td>${esc(dmy(s.date))}</td><td>${nameCell(s.sym, s.name, saleActs(s))}</td>${ils ? '' : secTd(s.sym)}${saleCells(s, divInput(s), feeInput(s))}</tr>${saleEditRow(s)}`;
     }
     const isOpen = openSales.has(g.sym);
     const items = [...g.items].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
     return `<tr class="grp${isOpen ? ' open' : ''}">
       <td>${esc(dmy(g.date))}<div class="nm">${g.items.length} מכירות</div></td>
       <td><button class="grpbtn" data-grp="${esc(g.sym)}" aria-expanded="${isOpen}"><span class="car">${isOpen ? '▾' : '◂'}</span> ${ils ? `<span class="ilname">${esc(g.name || g.sym)}</span></button><div class="ilnum">${esc(g.sym)}</div>` : `<span class="sym">${esc(g.sym)}</span></button><div class="nm">${esc(g.name)}</div>`}</td>
-      ${saleCells(g, g.div ? fmt(g.div, g.cur) : '—', g.xfee ? `<span class="down">-${fmt(g.xfee, g.cur)}</span>` : '—')}
-    </tr>` + (isOpen ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה${saleActs(s)}</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>${saleEditRow(s)}`).join('') : '');
+      ${ils ? '' : secTd(g.sym)}${saleCells(g, g.div ? fmt(g.div, g.cur) : '—', g.xfee ? `<span class="down">-${fmt(g.xfee, g.cur)}</span>` : '—')}
+    </tr>` + (isOpen ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה${saleActs(s)}</td>${ils ? '' : '<td></td>'}${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>${saleEditRow(s)}`).join('') : '');
   }).join('');
   const salesFee = SL.reduce((a, s) => a + T(s.xfee, s.cur), 0);
   const salesDiv = SL.reduce((a, s) => a + T(s.div, s.cur), 0);
   const HO = O.filter(p => p.qty > 0), hs = f => HO.reduce((a, p) => a + T(f(p), p.cur), 0);
   const hCost = hs(p => p.cost), hVal = hs(p => p.value), hUn = hs(p => p.unreal), hDiv = hs(p => p.div), hNet = hs(p => holdNet(p));
-  const holdFoot = HO.length ? `<tfoot><tr><td>סה"כ<div class="nm">${HO.length} אחזקות</div></td><td></td><td class="num">${fmt(hCost, F)}<div class="nm">עלות</div></td><td></td><td></td><td class="num">${fmt(hVal, F)}</td><td class="num ${cls(hUn)}">${fmtSigned(hUn, F)}</td><td class="num ${cls(hUn)}">${pct(hCost ? hUn/hCost : null)}</td><td class="num net ${cls(hUn)}">${fmtSigned(hUn * (1 - TAX), F)}</td><td class="num net ${cls(hUn)}">${pct(hCost ? hUn*(1 - TAX)/hCost : null)}</td><td class="num">${hDiv ? fmt(hDiv, F) : '—'}</td>${totalCell(hNet, hCost, F)}</tr></tfoot>` : '';
+  const holdFoot = HO.length ? `<tfoot><tr><td>סה"כ<div class="nm">${HO.length} אחזקות</div></td>${ils ? '' : '<td></td>'}<td></td><td class="num">${fmt(hCost, F)}<div class="nm">עלות</div></td><td></td><td></td><td class="num">${fmt(hVal, F)}</td><td class="num ${cls(hUn)}">${fmtSigned(hUn, F)}</td><td class="num ${cls(hUn)}">${pct(hCost ? hUn/hCost : null)}</td><td class="num net ${cls(hUn)}">${fmtSigned(hUn * (1 - TAX), F)}</td><td class="num net ${cls(hUn)}">${pct(hCost ? hUn*(1 - TAX)/hCost : null)}</td><td class="num">${hDiv ? fmt(hDiv, F) : '—'}</td>${totalCell(hNet, hCost, F)}</tr></tfoot>` : '';
   const salesTotal = SL.reduce((a, s) => a + T(s.profit, s.cur), 0);
 
   return `
@@ -745,8 +746,8 @@ function tablesFor(L, O, C, SL, ils, B){
       </div>
       ${ils && ilAddOpen ? ilForm() : ''}
       ${L.length ? `<div class="tablewrap"><table class="sticky1">
-        <thead><tr>${th(hk,'sym','מניה')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
-        <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
+        <thead><tr>${th(hk,'sym','מניה')}${ils ? '' : th(hk,'sec','סקטור')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
+        <tbody>${rows || '<tr><td colspan="${ils ? 12 : 13}" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
         ${ils ? '' : `<div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות למטה, באזור "מניות בשקלים".</div>`}
         ${missingSyms().filter(y => y.endsWith('.TA') === ils).length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().filter(y => y.endsWith('.TA') === ils).join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">${ils ? 'עדיין אין מניות בשקלים. לחץ על + כדי להוסיף.' : 'עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.'}</div>`}
@@ -755,9 +756,9 @@ function tablesFor(L, O, C, SL, ils, B){
     <div class="panel">
       ${ils ? `<div class="toolbar"><h2>מכירות בשקלים</h2><button class="plusbtn" id="ilSellBtn" type="button" aria-expanded="${ilSellOpen}" title="הוסף מכירה" aria-label="הוסף מכירה בשקלים">+</button></div>${ilSellOpen ? ilSellForm() : ''}` : `<h2>מכירות ורווח שמומש</h2>`}
       ${SL.length ? `<div class="tablewrap"><table>
-        <thead><tr>${th(sk,'date','תאריך')}${th(sk,'sym','מניה')}${th(sk,'qty','כמות')}${th(sk,'avg','מחיר קנייה ממוצע')}${th(sk,'price','מחיר מכירה')}${th(sk,'proceeds','תמורה')}${th(sk,'profit','רווח')}${th(sk,'pct','%')}${th(sk,'net','רווח אחרי 25% מס')}${th(sk,'netpct','% נטו')}${th(sk,'now','מחיר היום')}${th(sk,'div','דיבידנדים')}${th(sk,'xfee','עמלות')}${th(sk,'total','סה"כ רווח נטו')}</tr></thead>
+        <thead><tr>${th(sk,'date','תאריך')}${th(sk,'sym','מניה')}${ils ? '' : th(sk,'sec','סקטור')}${th(sk,'qty','כמות')}${th(sk,'avg','מחיר קנייה ממוצע')}${th(sk,'price','מחיר מכירה')}${th(sk,'proceeds','תמורה')}${th(sk,'profit','רווח')}${th(sk,'pct','%')}${th(sk,'net','רווח אחרי 25% מס')}${th(sk,'netpct','% נטו')}${th(sk,'now','מחיר היום')}${th(sk,'div','דיבידנדים')}${th(sk,'xfee','עמלות')}${th(sk,'total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${saleRows}</tbody>
-        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, F)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), F)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, F) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, F) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, SL.reduce((a, x) => a + T(x.cost, x.cur), 0), F)}</tr></tfoot>
+        <tfoot><tr><td colspan="${ils ? 6 : 7}">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, F)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), F)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, F) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, F) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, SL.reduce((a, x) => a + T(x.cost, x.cur), 0), F)}</tr></tfoot>
         </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים ועמלות לכל מכירה. העמלות יורדות מהרווח הנטו.</div>` : `<div class="empty">${ils ? 'עדיין לא נמכרו מניות בשקלים' : 'עדיין לא נמכרו מניות'}</div>`}
     </div>
 
@@ -998,6 +999,19 @@ try { allocMode = localStorage.getItem('portfolio-tracker-alloc') || 'stock'; } 
 const SECTOR_HE = {technology: 'טכנולוגיה', financial_services: 'פיננסים', healthcare: 'בריאות', consumer_cyclical: 'צריכה מחזורית',
   consumer_defensive: 'צריכה בסיסית', communication_services: 'תקשורת', industrials: 'תעשייה', energy: 'אנרגיה',
   basic_materials: 'חומרי גלם', realestate: 'נדל״ן', utilities: 'תשתיות', bonds: 'אג״ח', cash: 'מזומן', other: 'אחר'};
+// main sector of one security: a stock's sector, or a fund's biggest sector with its share
+const SECTOR_EXTRA = {IBIT: 'קריפטו', FBTC: 'קריפטו', GBTC: 'קריפטו', ETHA: 'קריפטו'};
+function mainSector(sym){
+  const y = ySym(sym);
+  if (SECTOR_EXTRA[y]) return {lbl: SECTOR_EXTRA[y], f: 1};
+  const w = HIST && HIST.sec && (HIST.sec[y] || {}).w;
+  if (!w) return null;
+  const [k, f] = Object.entries(w).sort((a, b) => b[1] - a[1])[0] || [];
+  return k ? {lbl: SECTOR_HE[k] || 'אחר', f} : null;
+}
+const secTd = sym => { const m = mainSector(sym);
+  return `<td class="sec">${m ? esc(m.lbl) + (m.f < 0.97 ? `<div class="nm">${(m.f * 100).toFixed(0)}% מהקרן</div>` : '') : '<span class="nm">—</span>'}</td>`; };
+const secKey = x => (mainSector(x.sym) || {}).lbl ?? null;
 function sectorItems(open, B){
   if (!HIST || !HIST.sec) return null;
   const m = {};
@@ -1630,7 +1644,7 @@ app.addEventListener('click', e => {
   if (sh){
     const [tb, k] = sh.dataset.sort.split(':');
     // first click: text columns A→Z, number columns biggest first; next click flips
-    const textCols = {sym:1, type:1, note:1};
+    const textCols = {sym:1, type:1, note:1, sec:1};
     SORT[tb] = SORT[tb].k === k ? {k, d: -SORT[tb].d} : {k, d: textCols[k] ? 1 : -1};
     try { localStorage.setItem(LS_SORT, JSON.stringify(SORT)); } catch(e){}
     render(true); return;
