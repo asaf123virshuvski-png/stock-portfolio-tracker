@@ -221,6 +221,15 @@ tbody tr:hover td.total[class*="t-"]{filter:brightness(1.06)}
 .subhead{font-size:13px;color:var(--muted);font-weight:600;margin:16px 0 2px}
 .sect-ils{border-top:2px dashed var(--line);padding-top:18px;margin-top:6px}
 .sect-h{font-size:21px}
+/* wider, denser tables so more columns fit without scrolling */
+.wrap{max-width:1760px;padding-left:20px;padding-right:20px}
+table{font-size:13.5px}
+th{white-space:normal;line-height:1.25;vertical-align:bottom;min-width:54px;max-width:96px;padding:8px 7px}
+td{padding:8px 7px}
+td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.priceIn{width:84px}
+.divIn{width:76px}
+td.total{min-width:96px}
 /* phones */
 @media (max-width:640px){
   body{font-size:14px}
@@ -552,7 +561,7 @@ function tablesFor(L, O, C, SL, ils, B){
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? pct(p.unrealPct) : '—'}</td>
       <td class="num net ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal * (1 - TAX), p.cur) : '—'}</td>
       <td class="num net ${cls(p.unreal)}">${p.qty>0 && p.unrealPct != null ? pct(p.unrealPct * (1 - TAX)) : '—'}</td>
-      <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}${p.divDate ? (p.div && p.cost > 0 ? ' · ' : '') + 'עודכן ' + esc(dmy(p.divDate)) : ''}</div></td>
+      <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm" title="${p.divDate ? 'עודכן ' + esc(dmy(p.divDate)) : ''}">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}</div></td>
       ${totalCell(holdNet(p), p.cost, p.cur)}
     </tr>`;
   }).join('');
