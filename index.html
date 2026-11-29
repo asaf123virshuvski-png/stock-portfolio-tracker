@@ -871,7 +871,7 @@ function render(keepForm){
   const isIL = x => x.cur === 'ILS';
   const listUS = list.filter(p => !isIL(p)), openUS = open.filter(p => !isIL(p)), closedUS = closed.filter(p => !isIL(p)), salesUS = sales.filter(x => !isIL(x));
   const listIL = list.filter(isIL), openIL = open.filter(isIL), closedIL = closed.filter(isIL), salesIL = sales.filter(isIL);
-  const heldNet = open.filter(p => p.cur !== 'ILS').reduce((a, p) => a + toBase(holdNet(p), p.cur), 0); // after-tax open P&L + dividends of held stocks, no realized
+  const heldNet = netUnreal + tot.div; // after-tax open P&L + all dividends (held and sold stocks), no realized profit
 
   const txTotal = t => t.type === 'dividend' ? t.amount : t.qty*t.price + (t.type==='buy'?1:-1)*(t.fee||0);
   const txCur = t => (S.stocks[t.sym]||{}).cur || 'USD';
@@ -946,7 +946,7 @@ function render(keepForm){
       <div class="card net tc ${cls(tot.realized)} ${tier(realCost ? tot.realized*(1 - TAX)/realCost : null)}"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">${realCost ? pct(tot.realized*(1 - TAX)/realCost) + ' · ' : ''}ממכירות</div></div>
       <div class="card soft-up"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
       <div class="card net tc ${cls(netUnreal)} ${tier(tot.cost ? netUnreal/tot.cost : null)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
-      <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
+      <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס על מה שמוחזק + כל הדיבידנדים, גם של מניות שנמכרו, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
     ${ilCards(openIL)}
 
