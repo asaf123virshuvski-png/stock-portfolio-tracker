@@ -5,6 +5,8 @@ Writes history.json: {"updated", "d": [week dates], "s": {SYMBOL: [close or null
 Every series is aligned to the same weekly dates (SPY's). Closes are split-adjusted (not dividend-adjusted),
 like the Yahoo Finance export the portfolio was imported from, so old quantities and prices line up with them.
 Only US symbols from symbols.txt are included, plus SPY for the S&P 500 comparison.
+Also "div": per-share dividend facts for each symbol (last 12 months, last payment, payments a year,
+next ex-dividend date when Yahoo has one, 5-year growth of the yearly dividend).
 """
 import json, sys, time
 from datetime import datetime, timezone
@@ -21,6 +23,41 @@ def weekly(symbol):
         raise RuntimeError("no data")
     close.index = close.index.tz_localize(None).normalize()
     return close
+
+
+def divinfo(symbol):
+    import yfinance as yf
+    import pandas as pd
+    t = yf.Ticker(symbol)
+    d = t.dividends
+    if d is None or d.empty:
+        return None
+    d.index = d.index.tz_localize(None)
+    now = pd.Timestamp.now()
+    last12 = d[d.index > now - pd.Timedelta(days=365)]
+    # payments a year from the usual gap between recent payments (a 365-day window can catch 5 quarterly ones)
+    n = int(len(last12))
+    if len(d) >= 2:
+        gaps = pd.Series(d.index[-6:]).diff().dropna().dt.days
+        if len(gaps):
+            gap = float(gaps.median())
+            n = min((12, 4, 2, 1), key=lambda f: abs(365 / f - gap))
+    if not len(last12):
+        n = 0  # stopped paying
+    out = {"ttm": round(float(last12.sum()), 4), "n": n,
+           "last": round(float(d.iloc[-1]), 4), "lastDate": d.index[-1].strftime("%Y-%m-%d")}
+    old = d[(d.index > now - pd.Timedelta(days=5 * 365 + 365)) & (d.index <= now - pd.Timedelta(days=5 * 365))]
+    if len(old) and old.sum() > 0 and out["ttm"] > 0:
+        out["g5"] = round((out["ttm"] / float(old.sum())) ** (1 / 5) - 1, 4)
+    try:
+        ex = (t.get_info() or {}).get("exDividendDate")
+        if ex:
+            exd = pd.Timestamp(int(ex), unit="s")
+            if exd > now - pd.Timedelta(days=1):
+                out["ex"] = exd.strftime("%Y-%m-%d")
+    except Exception:
+        pass
+    return out
 
 
 def main(src, dst):
@@ -46,6 +83,15 @@ def main(src, dst):
             out["failed"].append(sym)
             print(f"failed {sym}: {e}", file=sys.stderr)
         time.sleep(0.4)
+    out["div"] = {}
+    for sym in ["SPY"] + [x for x in symbols if x != "SPY"]:
+        try:
+            info = divinfo(sym)
+            if info:
+                out["div"][sym] = info
+        except Exception as e:
+            print(f"dividends {sym}: {e}", file=sys.stderr)
+        time.sleep(0.3)
     try:
         out["fx"] = aligned(weekly("ILS=X"))
     except Exception as e:
