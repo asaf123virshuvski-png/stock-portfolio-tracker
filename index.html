@@ -242,6 +242,28 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .info.flip:hover::after,.info.flip:focus::after{inset-inline-start:auto;inset-inline-end:-10px}
 .card,.ins,.hero-val{overflow:visible}
 .card:hover,.card:focus-within,.ins:hover,.ins:focus-within,.hero-val:hover,.hero-val:focus-within{position:relative;z-index:6}
+.bkbanner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7e0;color:#5c4400;border:1px solid #f2d27a;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:14px}
+.bkbanner span{flex:1;min-width:200px}
+.bkbanner .btn.ghost{color:#5c4400;border-color:#c99a1a}
+.segs{display:flex;gap:4px}
+.seg{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.seg.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.hleg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:2px 0 6px}
+.hleg i,.htip i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-inline-end:6px}
+.hleg i.dash,.htip i.dash{background:repeating-linear-gradient(90deg,var(--muted) 0 4px,transparent 4px 7px)}
+.hwrap{position:relative}
+.hchart{width:100%;height:auto;display:block;overflow:visible}
+.hchart .hg{stroke:var(--line);stroke-width:1}
+.hchart .ht{fill:var(--muted);font-size:11px;font-family:Rubik,system-ui,sans-serif}
+.hchart .hl{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.hchart .hv{stroke:var(--c1)} .hchart .hs{stroke:var(--c2)} .hchart .hc{stroke:var(--muted);stroke-dasharray:4 3;stroke-width:1.5}
+.hchart .hx{stroke:var(--muted);stroke-width:1}
+.htip{position:absolute;top:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;box-shadow:0 6px 18px rgba(0,0,0,.12);pointer-events:none;white-space:nowrap;direction:rtl}
+.htip b{display:block;margin-bottom:2px}
+.hsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:12px}
+.hsum > div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.hsum .lbl{font-size:12.5px;color:var(--muted)}
+.hsum .v{font-size:19px;font-weight:600;direction:ltr;text-align:right}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .plusbtn[aria-expanded="true"]{transform:rotate(45deg)}
 .iladd{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;align-items:end}
@@ -368,13 +390,14 @@ async function refreshQuotes(){
   if (!liveFx){ try { const j = await getJSON('https://open.er-api.com/v6/latest/USD'); if (j && j.rates && j.rates.ILS) liveFx = j.rates.ILS; } catch(e){} }
   quoteState = ok ? 'ok' : 'error';
   saveQuoteCache(); refreshing = false;
+  loadHistory();
   safeRender();
 }
-const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && S.stocks[s].cur !== 'ILS' && !Q[ySym(s)]).map(ySym))] : [];
+const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && (S.stocks[s].cur !== 'ILS' || S.stocks[s].yahoo) && !Q[ySym(s)]).map(ySym))] : [];
 const fxRate = () => (S.fxAuto && liveFx) ? liveFx : (Number(S.fx) || 1);
 function priceOf(sym){
   const st = S.stocks[sym] || {}; const q = Q[ySym(sym)];
-  if (!st.manual && q && st.cur !== 'ILS') return {price: q.price, prev: q.prev, src: 'live', t: q.t}; // shekel stocks: prices typed by hand
+  if (!st.manual && q && (st.cur !== 'ILS' || st.yahoo)) return {price: q.price, prev: q.prev, src: 'live', t: q.t}; // shekel stocks: prices typed by hand
   return {price: st.price, prev: null, src: st.price != null ? 'manual' : null, date: st.priceDate};
 }
 
@@ -578,7 +601,7 @@ function tablesFor(L, O, C, SL, ils, B){
   const rows = holdRows.map(p => {
     const badge = p.src === 'live' ? `<span class="badge live">חי</span>` : p.manual ? `<span class="badge man">ידני</span>` : '';
     const when = p.src === 'live' ? (p.priceT ? hm(p.priceT) : '') : (p.priceDate ? 'עודכן ' + dmy(p.priceDate) : '');
-    const back = p.manual && !ils ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
+    const back = p.manual && (!ils || (S.stocks[p.sym] || {}).yahoo) ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
     return `
     <tr class="${p.qty<=0?'closed':''}">
       <td>${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (ils ? ` <button class="link" data-editsym="${esc(p.sym)}">ערוך</button><button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
@@ -664,7 +687,7 @@ function tablesFor(L, O, C, SL, ils, B){
         <thead><tr>${th(hk,'sym','מניה')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
         ${ils ? '' : `<div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות למטה, באזור "מניות בשקלים".</div>`}
-        ${!ils && missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
+        ${missingSyms().filter(y => y.endsWith('.TA') === ils).length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().filter(y => y.endsWith('.TA') === ils).join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">${ils ? 'עדיין אין מניות בשקלים. לחץ על + כדי להוסיף.' : 'עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.'}</div>`}
     </div>
 
@@ -706,6 +729,157 @@ function grandCards(list, sales){
       <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">כל התיק: תשואה נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מהעלות</div></div>
       <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">כל התיק: תשואה נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מהעלות</div></div>`;
 }
+
+// ---- portfolio value over time + S&P 500 comparison (weekly prices from history.json, made by the GitHub Action) ----
+const HIST_URL = `https://raw.githubusercontent.com/${REPO}/data/history.json`, LS_HIST = 'portfolio-tracker-history';
+let HIST = null, histRange = 'all', HCH = null;
+try { const h = JSON.parse(localStorage.getItem(LS_HIST) || 'null'); if (h && h.d) HIST = h; } catch(e){}
+async function loadHistory(){
+  if (HIST && HIST._got && Date.now() - HIST._got < 6 * 3600e3) return;
+  try {
+    const h = await getJSON(HIST_URL + '?t=' + Math.floor(Date.now() / 3600e3));
+    if (h && h.d && h.s){ h._got = Date.now(); HIST = h; try { localStorage.setItem(LS_HIST, JSON.stringify(h)); } catch(e){} safeRender(); }
+  } catch(e){}
+}
+// Rebuild the dollar portfolio week by week from the transactions. The S&P 500 line puts the same money
+// into SPY on the same days: every purchase buys SPY for the amount paid, every sale sells SPY for the amount received.
+function historySeries(){
+  if (!HIST || !HIST.d || !HIST.s || !HIST.s.SPY) return null;
+  const txs = S.tx.filter(t => t.type !== 'dividend' && (S.stocks[t.sym] || {}).cur !== 'ILS').sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  if (!txs.length) return null;
+  const D = HIST.d, n = D.length;
+  const wk = date => { if (date < D[0]) return 0; let lo = 0, hi = n - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (D[m] <= date) lo = m; else hi = m - 1; } return lo; };
+  const at = (sym, i) => { const a = HIST.s[sym]; if (!a) return null; for (let j = i; j >= 0 && j > i - 10; j--) if (a[j] != null) return a[j]; return null; };
+  const pos = {}, last = {}, pts = []; let units = 0, k = 0;
+  const apply = t => {
+    const p = pos[t.sym] ||= {q: 0, c: 0}; last[t.sym] = t.price;
+    const sp = at('SPY', wk(t.date));
+    if (t.type === 'buy'){ const amt = t.qty * t.price + (t.fee || 0); p.q += t.qty; p.c += amt; if (sp) units += amt / sp; }
+    else { const avg = p.q > 0 ? p.c / p.q : 0; p.c -= avg * t.qty; p.q -= t.qty; if (p.q < 1e-9){ p.q = 0; p.c = 0; } if (sp) units = Math.max(0, units - (t.qty * t.price - (t.fee || 0)) / sp); }
+  };
+  for (let i = wk(txs[0].date); i < n; i++){
+    const end = i + 1 < n ? D[i + 1] : '9999';
+    while (k < txs.length && txs[k].date < end) apply(txs[k++]);
+    let v = 0, c = 0;
+    for (const [sym, p] of Object.entries(pos)) if (p.q > 0){ v += p.q * (at(sym, i) ?? last[sym]); c += p.c; }
+    const sp = at('SPY', i);
+    pts.push({d: D[i], v, c, s: sp ? units * sp : null});
+  }
+  while (k < txs.length) apply(txs[k++]);
+  // today, with live prices
+  const {pos: P} = compute();
+  let v = 0, c = 0;
+  for (const p of Object.values(P)) if (p.qty > 0 && p.cur !== 'ILS'){ v += p.value; c += p.cost; }
+  const spyNow = (Q.SPY && Q.SPY.price) || (pts.length ? at('SPY', n - 1) : null);
+  pts.push({d: today(), v, c, s: spyNow ? units * spyNow : null, now: true});
+  return pts;
+}
+const kfmt = v => { const a = Math.abs(v); return (v < 0 ? '-$' : '$') + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a)); };
+function histPanel(){
+  const all = historySeries();
+  if (!all) return `<div class="panel"><h2>התיק לאורך זמן</h2><div class="empty">${HIST ? 'אין עדיין קניות בדולרים להצגה.' : 'טוען היסטוריית מחירים…'}</div></div>`;
+  const cut = histRange === 'all' ? '' : new Date(Date.now() - (histRange === '1y' ? 365 : 3 * 365) * 864e5).toISOString().slice(0, 10);
+  const pts = all.filter(p => p.d >= cut);
+  HCH = pts;
+  const W = 820, H = 260, L = 8, Rr = 58, T = 12, Bm = 26;
+  const vals = pts.flatMap(p => [p.v, p.c, p.s]).filter(x => x != null);
+  let lo = Math.min(0, ...vals), hi = Math.max(...vals, 1);
+  const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4 || 1))), nice = [1, 2, 2.5, 5, 10].map(m => m * step).find(m => (hi - lo) / m <= 5) || step * 10;
+  hi = Math.ceil(hi / nice) * nice; lo = Math.floor(lo / nice) * nice;
+  const x = i => L + (pts.length > 1 ? i / (pts.length - 1) : 0.5) * (W - L - Rr), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - Bm);
+  const path = key => { let d = '', pen = false; pts.forEach((p, i) => { if (p[key] == null){ pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[key]).toFixed(1); pen = true; }); return d; };
+  let grid = '';
+  for (let g = lo; g <= hi + 1e-9; g += nice) grid += `<line x1="${L}" x2="${W - Rr}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" class="hg"/><text x="${W - Rr + 6}" y="${(y(g) + 4).toFixed(1)}" class="ht">${kfmt(g)}</text>`;
+  let years = '', lastY = '';
+  pts.forEach((p, i) => { const yr = p.d.slice(0, 4); if (yr !== lastY && i > 0 && !p.now){ years += `<text x="${x(i).toFixed(1)}" y="${H - 6}" class="ht" text-anchor="middle">${yr}</text>`; } lastY = yr; });
+  const e = pts[pts.length - 1], f = pts[0];
+  const diff = e.s != null ? e.v - e.s : null;
+  const rangeBtn = (k, t) => `<button type="button" class="seg${histRange === k ? ' on' : ''}" data-hrange="${k}">${t}</button>`;
+  return `<div class="panel hist"><div class="toolbar"><h2>התיק לאורך זמן <span class="info" tabindex="0" data-tip="שווי המניות בדולרים בסוף כל שבוע, לפי הכמויות שהחזקת אז ומחירי הסגירה של אותו שבוע. הקו הכתום מראה מה היה קורה אם כל קנייה הייתה נקנית במקום זה ב-S&P 500 (קרן SPY) באותו יום ובאותו סכום, וכל מכירה הייתה מוכרת SPY באותו סכום. דיבידנדים לא נכללים בשני הקווים. מניות בשקלים לא נכללות.">i</span></h2>
+      <div class="segs">${rangeBtn('1y', 'שנה')}${rangeBtn('3y', '3 שנים')}${rangeBtn('all', 'הכול')}</div></div>
+    <div class="hleg"><span><i style="background:var(--c1)"></i>שווי התיק</span><span><i style="background:var(--c2)"></i>אותו כסף ב-S&P 500</span><span><i class="dash"></i>כמה שילמת (עלות)</span></div>
+    <div class="hwrap"><svg viewBox="0 0 ${W} ${H}" class="hchart" role="img" aria-label="שווי התיק לאורך זמן מול S&P 500">
+      ${grid}${years}
+      <path d="${path('c')}" class="hl hc"/><path d="${path('s')}" class="hl hs"/><path d="${path('v')}" class="hl hv"/>
+      <line class="hx" x1="0" x2="0" y1="${T}" y2="${H - Bm}" style="display:none"/>
+      <rect x="${L}" y="${T}" width="${W - L - Rr}" height="${H - T - Bm}" fill="transparent" class="hhit" data-l="${L}" data-w="${W - L - Rr}" data-vw="${W}"/>
+    </svg><div class="htip" hidden></div></div>
+    <div class="hsum">
+      <div><div class="lbl">שווי התיק היום</div><div class="v">${fmt(e.v, 'USD')}</div><div class="nm">עלות ${fmt(e.c, 'USD')}</div></div>
+      <div><div class="lbl">אותו כסף ב-S&P 500</div><div class="v">${e.s != null ? fmt(e.s, 'USD') : '—'}</div><div class="nm">באותם ימים ובאותם סכומים</div></div>
+      <div><div class="lbl">ההפרש</div><div class="v ${cls(diff)}">${diff != null ? fmtSigned(diff, 'USD') : '—'}</div><div class="nm">${diff == null ? '' : diff >= 0 ? 'לטובת התיק שלך' : 'לטובת המדד'}</div></div>
+    </div></div>`;
+}
+function histHover(ev){
+  const hit = ev.target.closest && ev.target.closest('.hhit'); const wrap = app.querySelector('.hwrap'); if (!wrap || !HCH) return;
+  const tip = wrap.querySelector('.htip'), line = wrap.querySelector('.hx');
+  if (!hit){ tip.hidden = true; line.style.display = 'none'; return; }
+  const svg = hit.ownerSVGElement, r = svg.getBoundingClientRect(), vw = +hit.dataset.vw, L = +hit.dataset.l, w = +hit.dataset.w;
+  const sx = (ev.clientX - r.left) * vw / r.width, i = Math.max(0, Math.min(HCH.length - 1, Math.round((sx - L) / w * (HCH.length - 1))));
+  const p = HCH[i], px = L + (HCH.length > 1 ? i / (HCH.length - 1) : .5) * w;
+  line.setAttribute('x1', px); line.setAttribute('x2', px); line.style.display = '';
+  tip.innerHTML = `<b>${p.now ? 'היום' : 'שבוע ' + dmy(p.d)}</b><div><i style="background:var(--c1)"></i>תיק ${fmt(p.v, 'USD')}</div><div><i style="background:var(--c2)"></i>S&P 500 ${p.s != null ? fmt(p.s, 'USD') : '—'}</div><div><i class="dash"></i>עלות ${fmt(p.c, 'USD')}</div>`;
+  tip.hidden = false;
+  const left = px / vw * r.width; tip.style.left = Math.min(Math.max(left - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
+}
+app.addEventListener('pointermove', histHover);
+app.addEventListener('pointerleave', () => histHover({target: app}), true);
+
+// ---- backups: a file download, a weekly reminder, and weekly copies inside the sync gist ----
+const LS_LASTBK = 'portfolio-tracker-lastbackup', LS_SNOOZE = 'portfolio-tracker-backup-snooze';
+const lsNum = k => { try { return +localStorage.getItem(k) || 0; } catch(e){ return 0; } };
+function downloadFile(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function downloadBackup(){
+  downloadFile(`portfolio-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json');
+  try { localStorage.setItem(LS_LASTBK, String(Date.now())); } catch(e){}
+  render(true);
+}
+function backupBanner(){
+  if (!S.tx.length) return '';
+  const last = Math.max(lsNum(LS_LASTBK), SYNC.snap || 0), week = 7 * 864e5;
+  if (Date.now() - last < week || Date.now() - lsNum(LS_SNOOZE) < 3 * 864e5) return '';
+  return `<div class="bkbanner"><span>${last ? 'עבר יותר משבוע מהגיבוי האחרון.' : 'עוד לא שמרת קובץ גיבוי.'} כדאי לשמור עותק של הנתונים שלך.</span><button class="btn ghost" type="button" id="dlBackup2">הורד קובץ גיבוי</button><button class="link" type="button" id="bkSnooze">אחר כך</button></div>`;
+}
+async function gistSnapshot(){
+  if (!SYNC.token || !SYNC.gistId || Date.now() - (SYNC.snap || 0) < 7 * 864e5) return;
+  try {
+    const g = await gh('/gists/' + SYNC.gistId);
+    const old = Object.keys(g.files || {}).filter(n => /^backup-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+    const files = {[`backup-${today()}.json`]: {content: JSON.stringify(S)}};
+    old.filter(n => n !== `backup-${today()}.json`).slice(0, Math.max(0, old.length - 7)).forEach(n => { files[n] = null; }); // keep the last 8 weeks
+    await gh('/gists/' + SYNC.gistId, {method: 'PATCH', body: JSON.stringify({files})});
+    SYNC.snap = Date.now(); storeSync();
+  } catch(e){}
+}
+
+// ---- export to Excel (CSV that Excel opens, with Hebrew kept by the BOM) ----
+function exportCsv(){
+  const {pos, sales} = compute();
+  const q = v => { if (v == null || (typeof v === 'number' && !isFinite(v))) return ''; if (typeof v === 'number') return String(+v.toFixed(4)); const t = String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const row = a => a.map(q).join(',');
+  const lines = [];
+  const open = Object.values(pos).filter(p => p.qty > 0);
+  for (const [title, ils] of [['אחזקות בדולרים', false], ['אחזקות בשקלים', true]]){
+    const list = open.filter(p => (p.cur === 'ILS') === ils); if (!list.length) continue;
+    lines.push(row([title]), row(['סימול', 'שם', 'מטבע', 'כמות', 'מחיר קנייה ממוצע', 'מחיר נוכחי', 'עלות', 'שווי', 'רווח/הפסד', '% רווח', 'רווח אחרי 25% מס', 'דיבידנדים', 'סה"כ רווח נטו']));
+    list.forEach(p => lines.push(row([p.sym, p.name, p.cur, p.qty, p.avg, p.price, p.cost, p.value, p.unreal, p.unrealPct != null ? p.unrealPct * 100 : null, p.unreal * (1 - TAX), p.div || 0, holdNet(p)])));
+    lines.push('');
+  }
+  if (sales.length){
+    lines.push(row(['מכירות']), row(['תאריך', 'סימול', 'שם', 'מטבע', 'כמות', 'מחיר קנייה ממוצע', 'מחיר מכירה', 'עמלה', 'עלות', 'רווח', '% רווח', 'רווח אחרי 25% מס', 'דיבידנדים', 'עמלות נוספות', 'סה"כ רווח נטו']));
+    [...sales].sort((a, b) => a.date.localeCompare(b.date)).forEach(x => lines.push(row([x.date, x.sym, x.name, x.cur, x.qty, x.avg, x.price, x.fee, x.cost, x.profit, x.pct != null ? x.pct * 100 : null, x.profit * (1 - TAX), x.div || 0, x.xfee || 0, saleNet(x)])));
+    lines.push('');
+  }
+  lines.push(row(['כל הפעולות']), row(['תאריך', 'סוג', 'סימול', 'כמות', 'מחיר', 'עמלה', 'סכום דיבידנד', 'הערה']));
+  [...S.tx].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).forEach(t => lines.push(row([t.date, {buy: 'קנייה', sell: 'מכירה', dividend: 'דיבידנד'}[t.type], t.sym, t.qty, t.price, t.fee, t.amount, t.note])));
+  downloadFile(`portfolio-${today()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+}
+
 // How each summary number is calculated: an (i) next to the label shows it on hover or tap.
 const INFO = {
   'שווי התיק': 'כמות כפול המחיר העדכני, לכל המניות בדולרים שבידיך. מתחת: כמה שילמת עליהן כולל עמלות קנייה. לא כולל מניות בשקלים.',
@@ -750,6 +924,7 @@ function ilForm(){
     <div><label for="il_price">מחיר קנייה ליחידה (אג׳)</label><input id="il_price" type="number" step="any" min="0" required></div>
     <div><label for="il_cost">בכמה נקנה כולל עמלות (₪)</label><input id="il_cost" type="number" step="any" min="0" placeholder="לא חובה"></div>
     <div><label for="il_now">מחיר נוכחי (אג׳)</label><input id="il_now" type="number" step="any" min="0" placeholder="לא חובה"></div>
+    <div><label for="il_yahoo">סימול לעדכון אוטומטי</label><input id="il_yahoo" dir="ltr" placeholder="למשל BEZQ (לא חובה)"></div>
     <div class="acts"><button class="btn" type="submit">הוסף</button><span class="msg" id="ilmsg"></span></div>
   </form>`;
 }
@@ -767,6 +942,7 @@ function ilEditForm(p){
     <div><label for="ie_price">מחיר קנייה ליחידה (אג׳)</label><input id="ie_price" type="number" step="any" min="0" value="${n(p.avg * 100)}"${dis}></div>
     <div><label for="ie_cost">בכמה נקנה כולל עמלות (₪)</label><input id="ie_cost" type="number" step="any" min="0" value="${n(p.cost)}"${dis}></div>
     <div><label for="ie_now">מחיר נוכחי (אג׳)</label><input id="ie_now" type="number" step="any" min="0" value="${n(p.price * 100)}"></div>
+    <div><label for="ie_yahoo">סימול לעדכון אוטומטי</label><input id="ie_yahoo" dir="ltr" value="${esc(((S.stocks[p.sym] || {}).yahoo || '').replace(/\.TA$/, ''))}" placeholder="למשל BEZQ (לא חובה)"></div>
     <div><label for="ie_value">שווי נוכחי (₪)</label><input id="ie_value" type="number" step="any" min="0" value="${n(p.value)}"></div>
     <div><label for="ie_div">סה״כ דיבידנדים (₪)</label><input id="ie_div" type="number" step="any" min="0" value="${p.div ? n(p.div) : ''}" placeholder="0"></div>
     <div class="acts"><button class="btn" type="submit">שמור</button><button class="link" type="button" id="ieCancel">ביטול</button><span class="msg" id="iemsg"></span></div>
@@ -801,7 +977,9 @@ function submitIlEdit(form){
   }
   st.name = name;
   const now = parseFloat(v('ie_now'));
-  if (now >= 0){ st.price = now / 100; st.priceDate = today(); st.manual = true; }
+  if (now >= 0 && Math.abs(now / 100 - (st.price || 0)) > 1e-9){ st.price = now / 100; st.priceDate = today(); st.manual = true; }
+  const ych = setYahoo(st, v('ie_yahoo'));
+  if (ych) setTimeout(refreshQuotes, 0);
   const dv = v('ie_div').trim();
   if (dv === '' || parseFloat(dv) >= 0){ st.divTotal = dv === '' ? 0 : parseFloat(dv); st.divDate = today(); }
   if (num !== old){
@@ -900,6 +1078,13 @@ function submitIlSale(form){
   ilSaleEdit = null;
   render(true); save();
 }
+const yahooOf = v => { v = (v || '').trim().toUpperCase(); return !v ? '' : v.includes('.') ? v : v + '.TA'; };
+function setYahoo(st, raw){
+  const y = yahooOf(raw);
+  if (y === (st.yahoo || '')) return false;
+  if (y){ st.yahoo = y; delete st.manual; } else { delete st.yahoo; st.manual = true; }
+  return true;
+}
 function submitIl(){
   const v = id => (document.getElementById(id) || {}).value || '';
   const name = v('il_name').trim(), num = v('il_num').trim(), date = v('il_date');
@@ -914,8 +1099,9 @@ function submitIl(){
   const st = S.stocks[sym] ||= {name, cur:'ILS', price: price, priceDate: date, manual: true};
   if (now >= 0 && v('il_now') !== ''){ st.price = now / 100; st.priceDate = today(); }
   S.tx.push({id: Date.now(), type:'buy', sym, date, qty, price, fee, note:''});
+  const ych = setYahoo(st, v('il_yahoo'));
   ilAddOpen = false;
-  render(true); save();
+  render(true); save(); if (ych) refreshQuotes();
 }
 function render(keepForm){
   const formState = keepForm ? readForm() : null;
@@ -998,6 +1184,7 @@ function render(keepForm){
       </div>
     </header>
 
+    ${backupBanner()}
     <div class="cards">
       <div class="card ${tot.dayBase ? 'tc ' + tier(tot.day/tot.dayBase) : ''}"><div class="lbl">שינוי היום</div><div class="val ${cls(tot.day)}">${tot.dayBase ? fmtSigned(tot.day, B) : '—'}</div><div class="small ${cls(tot.day)}">${tot.dayBase ? pct(tot.day/tot.dayBase) : 'לפי מחירים חיים'}</div></div>
       <div class="card tc ${tier(tot.cost ? tot.unreal/tot.cost : null)}"><div class="lbl">רווח/הפסד על מה שמוחזק</div><div class="val ${cls(tot.unreal)}">${fmtSigned(tot.unreal, B)}</div><div class="small ${cls(tot.unreal)}">${pct(tot.cost ? tot.unreal/tot.cost : null)}</div></div>
@@ -1009,6 +1196,7 @@ function render(keepForm){
     ${(() => { const a = ilCards(openIL), g = grandCards(list, sales); return a || g ? `<div class="cards ilcards"><div class="ilcards-h">מניות בשקלים${g ? ` · כל התיק יחד (דולר לפי שער ${fxRate().toFixed(3)})` : ''}</div>${a}${g}</div>` : ''; })()}
 
     ${insights(openUS, salesUS, tot, B)}
+    ${histPanel()}
 
     ${tablesFor(listUS, openUS, closedUS, salesUS, false, B)}
     <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מוסיפים נייר בכפתור + שבטבלה. מחירים ליחידה באגורות, כמו אצל הברוקר, ואת המחיר הנוכחי מעדכנים ידנית בעמודת "מחיר נוכחי".</div>
@@ -1074,7 +1262,9 @@ function render(keepForm){
         </details>
         <details style="margin-top:16px">
           <summary>גיבוי ושחזור</summary>
-          <p class="hint">העתק את הנתונים כדי לשמור גיבוי, או הדבק גיבוי קודם ולחץ "שחזר".</p>
+          <p class="hint">הדרך הכי פשוטה: "הורד קובץ גיבוי" שומר את כל הנתונים בקובץ, ו"טען מקובץ" מחזיר אותם. ${SYNC.token ? 'כשהסנכרון פעיל, נשמר גם עותק שבועי אוטומטי בגיבוי של GitHub (8 השבועות האחרונים).' : ''}</p>
+          <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap"><button class="btn ghost" id="dlBackup" type="button">הורד קובץ גיבוי</button><button class="btn ghost" id="exportCsv" type="button">ייצוא לאקסל</button></div>
+          <div class="hint" style="margin-top:-2px">${lsNum(LS_LASTBK) ? 'קובץ גיבוי אחרון: ' + dmy(new Date(lsNum(LS_LASTBK)).toISOString().slice(0, 10)) : 'עוד לא הורדת קובץ גיבוי'}${SYNC.snap ? ' · עותק שבועי אחרון ב-GitHub: ' + dmy(new Date(SYNC.snap).toISOString().slice(0, 10)) : ''}</div>
           <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost" id="copyBtn" type="button">העתק גיבוי</button><button class="btn ghost" id="restoreBtn" type="button">שחזר מהטקסט</button><label class="btn ghost" style="display:inline-block;cursor:pointer">טען מקובץ<input type="file" id="restoreFile" accept=".json,application/json,text/plain" hidden></label></div>
           ${hasPrev() ? `<div style="margin-bottom:8px"><button class="btn ghost" id="restorePrev" type="button">החזר את הנתונים שהיו במכשיר הזה לפני הסנכרון</button></div>` : ''}
           <textarea id="backup" placeholder="הדבק כאן גיבוי"></textarea>
@@ -1266,6 +1456,10 @@ app.addEventListener('click', e => {
     S.tx = S.tx.filter(x => x.sym !== sym); delete S.stocks[sym]; pendingDelete = null;
     render(true); save(); return;
   }
+  if (t.id === 'dlBackup' || t.id === 'dlBackup2'){ downloadBackup(); return; }
+  if (t.id === 'bkSnooze'){ try { localStorage.setItem(LS_SNOOZE, String(Date.now())); } catch(e){} render(true); return; }
+  if (t.id === 'exportCsv'){ exportCsv(); return; }
+  if (t.dataset.hrange){ histRange = t.dataset.hrange; render(true); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
   if (t.id === 'syncOn'){ const v = (app.querySelector('#syncToken') || {}).value || ''; syncConnect(v.trim()); return; }
@@ -1471,6 +1665,7 @@ async function syncPush(now){
   try {
     await gh('/gists/' + SYNC.gistId, {method: 'PATCH', body: JSON.stringify({files: {[GIST_FILE]: {content: JSON.stringify(S)}}})});
     lastPushed = j; syncState = 'ok'; syncTime = Date.now();
+    gistSnapshot();
   } catch(e){ syncState = 'error'; }
   refreshSyncLabel();
 }
