@@ -228,7 +228,7 @@ th{white-space:normal;line-height:1.25;vertical-align:bottom;min-width:54px;max-
 td{padding:8px 7px}
 td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .priceIn{width:84px}
-.ilname{font-weight:700;color:var(--ink);line-height:1.3;max-width:230px}
+.ilname{font-weight:700;color:var(--ink);line-height:1.3;max-width:230px;min-width:150px;white-space:normal;overflow-wrap:anywhere}
 .ilnum{font-size:11px;color:var(--muted);direction:ltr;text-align:right}
 .ilnum .link{font-size:11px;padding:0 4px}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -305,7 +305,7 @@ function th(table, key, label){
 }
 const LS_OPEN = 'portfolio-tracker-open-sales';
 let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.getItem(LS_OPEN) || '[]')); } catch(e){}
-let ilAddOpen = false, ilEdit = null;
+let ilAddOpen = false, ilEdit = null, ilSellOpen = false, ilSaleEdit = null;
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
 const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes', LS_SYNC = 'portfolio-tracker-sync', LS_PREV = 'portfolio-tracker-state-prev';
 let settingsOpen = window.innerWidth > 640;
@@ -573,7 +573,7 @@ function tablesFor(L, O, C, SL, ils, B){
       <td>${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (ils ? ` <button class="link" data-editsym="${esc(p.sym)}">ערוך</button><button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
       <td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
       <td class="num">${U(p.avg, p.cur)}</td>
-      <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}"${ils ? ' data-ag="1"' : ''} value="${p.price != null ? +(p.price * (ils ? 100 : 1)).toFixed(4) : ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${badge} ${esc(when)}${back}</div></td>
+      <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}"${ils ? ' data-ag="1"' : ''} value="${p.price != null ? +(p.price * (ils ? 100 : 1)).toFixed(ils ? 2 : 4) : ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${badge} ${esc(when)}${back}</div></td>
       <td class="num ${cls(p.dayChg)}">${p.dayChg != null ? pct(p.dayChg) : '—'}</td>
       <td class="num">${fmt(p.value, p.cur)}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal, p.cur) : '—'}</td>
@@ -616,10 +616,12 @@ function tablesFor(L, O, C, SL, ils, B){
       ${totalCell(saleNet(s), s.cost, s.cur)}`;
   const divInput = s => `<input class="divIn saleDivIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.div ? +s.div.toFixed(2) : ''}" placeholder="0" aria-label="דיבידנדים על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}">`;
   const feeInput = s => `<input class="divIn feeIn saleFeeIn" type="number" step="any" min="0" data-id="${s.id}" value="${s.xfee ? +s.xfee.toFixed(2) : ''}" placeholder="0" aria-label="עמלות על ${esc(s.sym)} שנמכרה ב-${esc(dmy(s.date))}">`;
+  const saleActs = s => ils ? ` <button class="link" data-editsale="${s.id}">ערוך</button><button class="link danger" data-delsale="${s.id}">${pendingDelete==='sale:'+s.id?'בטוח? לחץ שוב':'מחק'}</button>` : '';
+  const saleEditRow = s => ils && ilSaleEdit === s.id ? `<tr class="editrow"><td colspan="14">${ilSaleForm(s)}</td></tr>` : '';
   const saleRows = saleSorted.map(g => {
     if (g.items.length === 1){
       const s = Object.assign({}, g.items[0], {proceeds: g.proceeds});
-      return `<tr><td>${esc(dmy(s.date))}</td><td>${nameCell(s.sym, s.name)}</td>${saleCells(s, divInput(s), feeInput(s))}</tr>`;
+      return `<tr><td>${esc(dmy(s.date))}</td><td>${nameCell(s.sym, s.name, saleActs(s))}</td>${saleCells(s, divInput(s), feeInput(s))}</tr>${saleEditRow(s)}`;
     }
     const isOpen = openSales.has(g.sym);
     const items = [...g.items].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
@@ -627,10 +629,13 @@ function tablesFor(L, O, C, SL, ils, B){
       <td>${esc(dmy(g.date))}<div class="nm">${g.items.length} מכירות</div></td>
       <td><button class="grpbtn" data-grp="${esc(g.sym)}" aria-expanded="${isOpen}"><span class="car">${isOpen ? '▾' : '◂'}</span> ${ils ? `<span class="ilname">${esc(g.name || g.sym)}</span></button><div class="ilnum">${esc(g.sym)}</div>` : `<span class="sym">${esc(g.sym)}</span></button><div class="nm">${esc(g.name)}</div>`}</td>
       ${saleCells(g, g.div ? fmt(g.div, g.cur) : '—', g.xfee ? `<span class="down">-${fmt(g.xfee, g.cur)}</span>` : '—')}
-    </tr>` + (isOpen ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>`).join('') : '');
+    </tr>` + (isOpen ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה${saleActs(s)}</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>${saleEditRow(s)}`).join('') : '');
   }).join('');
   const salesFee = SL.reduce((a, s) => a + T(s.xfee, s.cur), 0);
   const salesDiv = SL.reduce((a, s) => a + T(s.div, s.cur), 0);
+  const HO = O.filter(p => p.qty > 0), hs = f => HO.reduce((a, p) => a + T(f(p), p.cur), 0);
+  const hCost = hs(p => p.cost), hVal = hs(p => p.value), hUn = hs(p => p.unreal), hDiv = hs(p => p.div), hNet = hs(p => holdNet(p));
+  const holdFoot = HO.length ? `<tfoot><tr><td>סה"כ<div class="nm">${HO.length} אחזקות</div></td><td></td><td class="num">${fmt(hCost, F)}<div class="nm">עלות</div></td><td></td><td></td><td class="num">${fmt(hVal, F)}</td><td class="num ${cls(hUn)}">${fmtSigned(hUn, F)}</td><td class="num ${cls(hUn)}">${pct(hCost ? hUn/hCost : null)}</td><td class="num net ${cls(hUn)}">${fmtSigned(hUn * (1 - TAX), F)}</td><td class="num net ${cls(hUn)}">${pct(hCost ? hUn*(1 - TAX)/hCost : null)}</td><td class="num">${hDiv ? fmt(hDiv, F) : '—'}</td>${totalCell(hNet, hCost, F)}</tr></tfoot>` : '';
   const salesTotal = SL.reduce((a, s) => a + T(s.profit, s.cur), 0);
 
   return `
@@ -646,18 +651,18 @@ function tablesFor(L, O, C, SL, ils, B){
       ${ils && ilAddOpen ? ilForm() : ''}
       ${L.length ? `<div class="tablewrap"><table class="sticky1">
         <thead><tr>${th(hk,'sym','מניה')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
-        <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
+        <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
         ${ils ? '' : `<div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות למטה, באזור "מניות בשקלים".</div>`}
         ${!ils && missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">${ils ? 'עדיין אין מניות בשקלים. לחץ על + כדי להוסיף.' : 'עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.'}</div>`}
     </div>
 
     <div class="panel">
-      <h2>${ils ? 'מכירות בשקלים' : 'מכירות ורווח שמומש'}</h2>
+      ${ils ? `<div class="toolbar"><h2>מכירות בשקלים</h2><button class="plusbtn" id="ilSellBtn" type="button" aria-expanded="${ilSellOpen}" title="הוסף מכירה" aria-label="הוסף מכירה בשקלים">+</button></div>${ilSellOpen ? ilSellForm() : ''}` : `<h2>מכירות ורווח שמומש</h2>`}
       ${SL.length ? `<div class="tablewrap"><table>
         <thead><tr>${th(sk,'date','תאריך')}${th(sk,'sym','מניה')}${th(sk,'qty','כמות')}${th(sk,'avg','מחיר קנייה ממוצע')}${th(sk,'price','מחיר מכירה')}${th(sk,'proceeds','תמורה')}${th(sk,'profit','רווח')}${th(sk,'pct','%')}${th(sk,'net','רווח אחרי 25% מס')}${th(sk,'netpct','% נטו')}${th(sk,'now','מחיר היום')}${th(sk,'div','דיבידנדים')}${th(sk,'xfee','עמלות')}${th(sk,'total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${saleRows}</tbody>
-        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, F)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), F)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, B) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, SL.reduce((a, x) => a + T(x.cost, x.cur), 0), F)}</tr></tfoot>
+        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, F)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), F)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, F) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, F) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, SL.reduce((a, x) => a + T(x.cost, x.cur), 0), F)}</tr></tfoot>
         </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים ועמלות לכל מכירה. העמלות יורדות מהרווח הנטו.</div>` : `<div class="empty">${ils ? 'עדיין לא נמכרו מניות בשקלים' : 'עדיין לא נמכרו מניות'}</div>`}
     </div>
 
@@ -734,6 +739,95 @@ function submitIlEdit(form){
   ilEdit = null;
   render(true); save();
 }
+function ilSellForm(){
+  const held = Object.entries(S.stocks).filter(([k, st]) => st.cur === 'ILS' && heldQty(k) > 0);
+  return `<form class="iladd" id="ilSellForm" autocomplete="off">
+    <div><label for="is_pick">איזה נייר</label><select id="is_pick"><option value="">נייר אחר (לא בטבלת האחזקות)</option>${held.map(([k, st]) => `<option value="${esc(k)}">${esc(st.name || k)} · ${esc(k)}</option>`).join('')}</select></div>
+    <div class="is-new"><label for="is_name">שם נייר</label><input id="is_name"></div>
+    <div class="is-new"><label for="is_num">מספר נייר</label><input id="is_num" dir="ltr"></div>
+    <div class="is-new"><label for="is_bdate">תאריך קנייה</label><input id="is_bdate" type="date"></div>
+    <div class="is-new"><label for="is_bprice">מחיר קנייה ליחידה (אג׳)</label><input id="is_bprice" type="number" step="any" min="0"></div>
+    <div><label for="is_date">תאריך מכירה</label><input id="is_date" type="date" value="${today()}" required></div>
+    <div><label for="is_qty">כמות</label><input id="is_qty" type="number" step="any" min="0" required></div>
+    <div><label for="is_price">מחיר מכירה ליחידה (אג׳)</label><input id="is_price" type="number" step="any" min="0" required></div>
+    <div><label for="is_fee">עמלות (₪)</label><input id="is_fee" type="number" step="any" min="0" placeholder="0"></div>
+    <div class="acts"><button class="btn" type="submit">הוסף מכירה</button><span class="msg" id="ismsg"></span></div>
+  </form>`;
+}
+function ilSellPick(){
+  const pick = document.getElementById('is_pick'); if (!pick) return;
+  app.querySelectorAll('#ilSellForm .is-new').forEach(el => { el.style.display = pick.value ? 'none' : ''; });
+}
+function submitIlSell(){
+  const v = id => (document.getElementById(id) || {}).value || '';
+  const date = v('is_date'), qty = parseFloat(v('is_qty')), price = parseFloat(v('is_price')) / 100, fee = parseFloat(v('is_fee')) || 0;
+  if (!date || !(qty > 0) || !(price >= 0)) return setMsg('ismsg', 'צריך תאריך, כמות ומחיר מכירה');
+  let sym = v('is_pick'); const id = Date.now();
+  if (sym){
+    const held = heldQty(sym);
+    if (qty > held + 1e-9) return setMsg('ismsg', `יש רק ${held} יחידות מהנייר הזה`);
+  } else {
+    const name = v('is_name').trim(), bprice = parseFloat(v('is_bprice')) / 100, bdate = v('is_bdate') || date;
+    sym = v('is_num').trim() || 'IL' + String(id).slice(-6);
+    if (!name || !(bprice >= 0)) return setMsg('ismsg', 'לנייר חדש צריך שם ומחיר קנייה');
+    if (S.stocks[sym]) return setMsg('ismsg', 'המספר הזה כבר קיים. בחר אותו ברשימה למעלה');
+    S.stocks[sym] = {name, cur:'ILS', price, priceDate: date, manual: true};
+    S.tx.push({id: id - 1, type:'buy', sym, date: bdate, qty, price: bprice, fee: 0, note:''});
+  }
+  S.tx.push({id, type:'sell', sym, date, qty, price, fee, note:''});
+  ilSellOpen = false;
+  render(true); save();
+}
+// Edit one shekel sale. Purchase fields are editable only when the stock was bought once and fully sold in this one sale.
+function ilSaleForm(s){
+  const st = S.stocks[s.sym] || {}, txs = S.tx.filter(t => t.sym === s.sym);
+  const buys = txs.filter(t => t.type === 'buy'), sells = txs.filter(t => t.type === 'sell');
+  const solo = buys.length === 1 && sells.length === 1 && Math.abs(buys[0].qty - sells[0].qty) < 1e-9;
+  const b = solo ? buys[0] : null, t = S.tx.find(x => x.id === s.id) || {};
+  const n = v => v == null || isNaN(v) ? '' : +(+v).toFixed(4);
+  return `<form class="iladd" id="ilSaleForm" data-id="${s.id}" autocomplete="off">
+    <div><label for="se_name">שם נייר</label><input id="se_name" value="${esc(st.name || '')}"></div>
+    <div><label for="se_num">מספר נייר</label><input id="se_num" value="${esc(s.sym)}" dir="ltr"></div>
+    <div><label for="se_bdate">תאריך קנייה</label><input id="se_bdate" type="date" value="${b ? esc(b.date) : ''}"${b ? '' : ' disabled'}></div>
+    <div><label for="se_bprice">מחיר קנייה ליחידה (אג׳)</label><input id="se_bprice" type="number" step="any" min="0" value="${n(b ? (b.qty*b.price + (b.fee||0))/b.qty*100 : s.avg*100)}"${b ? '' : ' disabled'}></div>
+    <div><label for="se_date">תאריך מכירה</label><input id="se_date" type="date" value="${esc(t.date || '')}"></div>
+    <div><label for="se_qty">כמות</label><input id="se_qty" type="number" step="any" min="0" value="${n(t.qty)}"></div>
+    <div><label for="se_price">מחיר מכירה ליחידה (אג׳)</label><input id="se_price" type="number" step="any" min="0" value="${n(t.price*100)}"></div>
+    <div><label for="se_fee">עמלת מכירה (₪)</label><input id="se_fee" type="number" step="any" min="0" value="${t.fee ? n(t.fee) : ''}" placeholder="0"></div>
+    <div><label for="se_div">דיבידנדים (₪)</label><input id="se_div" type="number" step="any" min="0" value="${t.div ? n(t.div) : ''}" placeholder="0"></div>
+    <div><label for="se_xfee">עמלות נוספות (₪)</label><input id="se_xfee" type="number" step="any" min="0" value="${t.xfee ? n(t.xfee) : ''}" placeholder="0"></div>
+    <div class="acts"><button class="btn" type="submit">שמור</button><button class="link" type="button" id="seCancel">ביטול</button><span class="msg" id="semsg"></span></div>
+    ${b ? '' : '<div class="hint" style="grid-column:1/-1">את מחיר הקנייה של המכירה הזו קובעות הקניות של הנייר, לכן הוא לא נערך כאן.</div>'}
+  </form>`;
+}
+function submitIlSale(form){
+  const id = Number(form.dataset.id), t = S.tx.find(x => x.id === id); if (!t) return;
+  const v = x => (document.getElementById(x) || {}).value || '';
+  const old = t.sym, st = S.stocks[old] || {};
+  const qty = parseFloat(v('se_qty')), price = parseFloat(v('se_price')) / 100, date = v('se_date');
+  if (!date || !(qty > 0) || !(price >= 0)) return setMsg('semsg', 'צריך תאריך, כמות ומחיר מכירה');
+  const num = v('se_num').trim() || old;
+  if (num !== old && S.stocks[num]) return setMsg('semsg', 'המספר הזה כבר קיים');
+  const txs = S.tx.filter(x => x.sym === old), buys = txs.filter(x => x.type === 'buy'), sells = txs.filter(x => x.type === 'sell');
+  const solo = buys.length === 1 && sells.length === 1 && Math.abs(buys[0].qty - sells[0].qty) < 1e-9;
+  if (!solo){
+    const others = txs.filter(x => x.id !== id).reduce((a, x) => a + (x.type === 'buy' ? x.qty : x.type === 'sell' ? -x.qty : 0), 0);
+    if (qty > others + 1e-9) return setMsg('semsg', `אפשר למכור עד ${others} יחידות`);
+  }
+  try { localStorage.setItem(LS_PREV, JSON.stringify(S)); } catch(_){}
+  Object.assign(t, {date, qty, price, fee: parseFloat(v('se_fee')) || 0});
+  const dv = parseFloat(v('se_div')), xf = parseFloat(v('se_xfee'));
+  if (dv > 0) t.div = dv; else delete t.div;
+  if (xf > 0) t.xfee = xf; else delete t.xfee;
+  if (solo){
+    const b = buys[0], bp = parseFloat(v('se_bprice')) / 100;
+    b.qty = qty; if (bp >= 0){ b.price = bp; b.fee = 0; } if (v('se_bdate')) b.date = v('se_bdate');
+  }
+  if (v('se_name').trim()) st.name = v('se_name').trim();
+  if (num !== old){ S.stocks[num] = st; delete S.stocks[old]; S.tx.forEach(x => { if (x.sym === old) x.sym = num; }); }
+  ilSaleEdit = null;
+  render(true); save();
+}
 function submitIl(){
   const v = id => (document.getElementById(id) || {}).value || '';
   const name = v('il_name').trim(), num = v('il_num').trim(), date = v('il_date');
@@ -753,7 +847,7 @@ function submitIl(){
 }
 function render(keepForm){
   const formState = keepForm ? readForm() : null;
-  const ilState = {}; app.querySelectorAll('#ilForm input, #ilEditForm input').forEach(el => { ilState[el.id] = el.value; });
+  const ilState = {}; app.querySelectorAll('#ilForm input, #ilEditForm input, #ilSellForm input, #ilSellForm select, #ilSaleForm input').forEach(el => { ilState[el.id] = el.value; });
   const {pos, tot, sales} = compute();
   const list = Object.values(pos).sort((a,b) => toBase(b.value,b.cur) - toBase(a.value,a.cur));
   const open = list.filter(p => p.qty > 0), closed = list.filter(p => p.qty <= 0);
@@ -919,6 +1013,7 @@ function render(keepForm){
 
   if (formState) writeForm(formState);
   writeForm(ilState);
+  ilSellPick();
   updateNewFields();
   addTopScrollbars();
   app.querySelectorAll('.tablewrap').forEach((w, i) => { if (scrolls[i] != null) w.scrollLeft = scrolls[i]; });
@@ -1076,6 +1171,19 @@ app.addEventListener('click', e => {
   if (t.dataset.type){ const f = readForm(); txType = t.dataset.type; render(); writeForm(f); updateNewFields(); setMsg('msg',''); return; }
   if (t.id === 'ilAddBtn'){ ilAddOpen = !ilAddOpen; render(true); if (ilAddOpen){ const f = document.getElementById('il_name'); if (f) f.focus(); } return; }
   if (t.dataset.editsym){ ilEdit = ilEdit === t.dataset.editsym ? null : t.dataset.editsym; render(true); return; }
+  if (t.id === 'ilSellBtn'){ ilSellOpen = !ilSellOpen; render(true); return; }
+  if (t.dataset.editsale){ const id = Number(t.dataset.editsale); ilSaleEdit = ilSaleEdit === id ? null : id; render(true); return; }
+  if (t.id === 'seCancel'){ ilSaleEdit = null; render(true); return; }
+  if (t.dataset.delsale){
+    const id = Number(t.dataset.delsale);
+    if (pendingDelete !== 'sale:' + id){ pendingDelete = 'sale:' + id; render(true); return; }
+    try { localStorage.setItem(LS_PREV, JSON.stringify(S)); } catch(_){}
+    const tx = S.tx.find(x => x.id === id); pendingDelete = null;
+    const rest = tx ? S.tx.filter(x => x.sym === tx.sym && x.id !== id) : [];
+    if (tx && rest.length === 1 && rest[0].type === 'buy' && Math.abs(rest[0].qty - tx.qty) < 1e-9){ S.tx = S.tx.filter(x => x.sym !== tx.sym); delete S.stocks[tx.sym]; } // a sale added on its own: remove its purchase too
+    else { S.tx = S.tx.filter(x => x.id !== id); if (tx && !rest.length) delete S.stocks[tx.sym]; }
+    render(true); save(); return;
+  }
   if (t.id === 'ieCancel'){ ilEdit = null; render(true); return; }
   if (t.dataset.delsym){
     const sym = t.dataset.delsym;
@@ -1171,10 +1279,11 @@ app.addEventListener('change', e => {
   else if (t.id === 'fx'){ const v = parseFloat(t.value); if (v > 0){ S.fx = v; render(true); save(); } }
   else if (t.id === 'method'){ S.method = t.value; render(true); save(); }
   else if (t.id === 'fxAuto'){ S.fxAuto = t.checked; if (!S.fxAuto && liveFx) S.fx = +liveFx.toFixed(4); render(true); save(); }
+  else if (t.id === 'is_pick'){ ilSellPick(); }
   else if (t.id === 'f_cur'){ updateNewFields(); scheduleLookup(); }
 });
 app.addEventListener('input', e => { if (e.target.id && e.target.id.startsWith('ie_')) ilEditSync(e.target.id); if (e.target.id === 'f_sym'){ updateNewFields(); scheduleLookup(); } });
-app.addEventListener('submit', e => { if (e.target.id === 'ilForm'){ e.preventDefault(); submitIl(); } else if (e.target.id === 'ilEditForm'){ e.preventDefault(); submitIlEdit(e.target); } else submitTx(e); });
+app.addEventListener('submit', e => { if (e.target.id === 'ilForm'){ e.preventDefault(); submitIl(); } else if (e.target.id === 'ilEditForm'){ e.preventDefault(); submitIlEdit(e.target); } else if (e.target.id === 'ilSellForm'){ e.preventDefault(); submitIlSell(); } else if (e.target.id === 'ilSaleForm'){ e.preventDefault(); submitIlSale(e.target); } else submitTx(e); });
 // allocation hover: highlight one slice + its legend row and show it in the donut centre
 function allocHover(k, el){
   const box = app.querySelector('.alloc2'); if (!box) return;
