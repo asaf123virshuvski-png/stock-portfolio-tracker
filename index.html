@@ -747,7 +747,8 @@ const HIST_URL = `https://raw.githubusercontent.com/${REPO}/data/history.json`, 
 let HIST = null, histRange = 'all', HCH = null;
 try { const h = JSON.parse(localStorage.getItem(LS_HIST) || 'null'); if (h && h.d) HIST = h; } catch(e){}
 async function loadHistory(){
-  if (HIST && HIST._got && Date.now() - HIST._got < 6 * 3600e3) return;
+  // a copy saved before the dividend/sector data existed is fetched again right away
+  if (HIST && HIST._got && HIST.div && HIST.sec && Date.now() - HIST._got < 6 * 3600e3) return;
   try {
     const h = await getJSON(HIST_URL + '?t=' + Math.floor(Date.now() / 3600e3));
     if (h && h.d && h.s){ h._got = Date.now(); HIST = h; try { localStorage.setItem(LS_HIST, JSON.stringify(h)); } catch(e){} safeRender(); }
