@@ -208,6 +208,15 @@ tbody tr:hover td.total[class*="t-"]{filter:brightness(1.06)}
 .lg .amt{direction:ltr;color:var(--muted);font-variant-numeric:tabular-nums}
 .lg .p{direction:ltr;text-align:left;font-weight:600;font-variant-numeric:tabular-nums}
 .lg.on,.br.on{background:var(--accent-soft)}
+.lg.exp{grid-template-columns:12px 1fr auto 56px 14px}
+.lg .car{color:var(--accent);font-size:11px;text-align:center}
+.lgsub{margin:2px 30px 8px 8px;padding:6px 10px;border-inline-start:2px solid var(--line);font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+.lgsub .r{display:grid;grid-template-columns:1fr auto auto 48px;gap:10px;align-items:center}
+.lgsub .r b{font-weight:600}
+.lgsub .f{color:var(--muted);font-size:11.5px}
+.lgsub .amt{direction:ltr;color:var(--muted);font-variant-numeric:tabular-nums}
+.lgsub .p{direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+.lgsub .hd{color:var(--muted);font-size:11.5px}
 .allbars{margin-top:14px}
 .allbars summary{font-size:13px}
 .bars{display:flex;flex-direction:column;gap:2px;margin-top:8px}
@@ -266,6 +275,14 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .hsum .v{font-size:19px;font-weight:600;direction:ltr;text-align:right}
 .divtable .toolbar .nm{font-size:13px;color:var(--muted)}
 .divtable .toolbar .nm b{color:var(--ink);direction:ltr;unicode-bidi:isolate}
+.yl{display:inline-flex;align-items:center;gap:6px;direction:ltr;font-weight:600;padding:2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
+.yl::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.yl.hi{background:color-mix(in srgb,var(--up) 14%,transparent);color:var(--up)}
+.yl.mid{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.yl.lo{background:var(--bg);color:var(--muted)}
+.yllegend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--muted);margin:2px 0 10px}
+.yllegend .yl{font-weight:500;font-size:11.5px;direction:rtl}
+.divtable td.rcv{font-weight:600}
 .exsoon{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;background:var(--bg);border-radius:10px;padding:8px 12px;margin-bottom:10px}
 .exsoon span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 8px;direction:ltr}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -491,7 +508,8 @@ function donut(all, B, o = {}){
   if (!(total > 0)) return '';
   const top = all.length > 8 ? all.slice(0, 7) : all;
   const rest = all.length > 8 ? all.slice(7) : [];
-  const items = rest.length ? [...top, {label: `אחרות (${rest.length})`, v: rest.reduce((a, b) => a + b.v, 0), other: true}] : top;
+  const restParts = rest.every(x => x.parts) ? rest.map(x => ({sym: x.label, v: x.v, f: 1})) : null;
+  const items = rest.length ? [...top, {label: `אחרות (${rest.length})`, v: rest.reduce((a, b) => a + b.v, 0), other: true, parts: restParts}] : top;
   const col = i => `var(${COLORS[items[i].other ? 7 : Math.min(i, 6)]})`;
   const R = 92, r = 58, cx = 110, cy = 110;
   let a0 = -Math.PI/2, paths = '';
@@ -507,7 +525,10 @@ function donut(all, B, o = {}){
     a0 = a1;
   });
   const pc = v => (v/total*100).toFixed(1) + '%';
-  const legend = items.map((it, i) => `<div class="lg" data-k="${i}" data-l="${esc(it.label)}" data-v="${esc(fmt(it.v, B))}" data-p="${pc(it.v)}"><i style="background:${col(i)}"></i><span class="sym">${esc(it.label)}</span><span class="amt">${fmt(it.v, B)}</span><span class="p">${pc(it.v)}</span></div>`).join('');
+  // rows with "parts" (sectors) open a list of the stocks and funds that make them up
+  const sub = it => `<div class="lgsub">${it.parts.map(x => `<div class="r"><span><b>${esc(x.sym)}</b>${x.f < 0.995 ? ` <span class="f">${(x.f * 100).toFixed(0)}% מהקרן</span>` : ''}</span><span></span><span class="amt">${fmt(x.v, B)}</span><span class="p">${(x.v / it.v * 100).toFixed(1)}%</span></div>`).join('')}<div class="hd">האחוז משמאל: החלק של כל נייר מתוך ${esc(it.label)}</div></div>`;
+  const legend = items.map((it, i) => { const ex = it.parts && it.parts.length, open = ex && secOpen === it.label;
+    return `<div class="lg${ex ? ' exp' : ''}" data-k="${i}" data-l="${esc(it.label)}" data-v="${esc(fmt(it.v, B))}" data-p="${pc(it.v)}"${ex ? ` data-sec="${esc(it.label)}" role="button" tabindex="0" aria-expanded="${open}"` : ''}><i style="background:${col(i)}"></i><span class="sym">${esc(it.label)}</span><span class="amt">${fmt(it.v, B)}</span><span class="p">${pc(it.v)}</span>${ex ? `<span class="car">${open ? '▲' : '▼'}</span>` : ''}</div>${open ? sub(it) : ''}`; }).join('');
   const maxV = all[0].v;
   const bars = all.map((it, n) => { const k = n < top.length ? n : items.length - 1;
     return `<div class="br" data-k="${k}" data-l="${esc(it.label)}" data-v="${esc(fmt(it.v, B))}" data-p="${pc(it.v)}"><span class="rk">${n+1}</span><span class="sym">${esc(it.label)}</span><span class="track"><span class="fill" style="width:${(it.v/maxV*100).toFixed(1)}%;background:${col(k)}"></span></span><span class="p">${pc(it.v)}</span></div>`; }).join('');
@@ -906,38 +927,45 @@ function divForecast(open){
     return {p, d, rate, gross: rate * p.qty, yld: p.price ? rate / p.price : null, yoc: p.avg ? rate / p.avg : null};
   });
 }
+let divSort = 'yld';
+try { divSort = localStorage.getItem('portfolio-tracker-divsort') || 'yld'; } catch(e){}
+const ylTier = y => y == null ? '' : y >= 0.04 ? 'hi' : y >= 0.02 ? 'mid' : 'lo';
 function divTable(open, B){
   if (!HIST || !HIST.div) return '';
-  const rows = divForecast(open).filter(x => x.rate > 0).sort((a, b) => b.gross - a.gross);
+  const T = (v, c) => toBase(v, c);
+  const key = {yld: x => x.yld ?? -1, rcv: x => T(x.p.div || 0, x.p.cur), fc: x => T(x.gross, x.p.cur), yoc: x => x.yoc ?? -1}[divSort] || (x => x.yld ?? -1);
+  const rows = divForecast(open).filter(x => x.rate > 0 || x.p.div > 0).sort((a, b) => key(b) - key(a));
   if (!rows.length) return '';
   const none = open.length - rows.length;
-  const T = (v, c) => toBase(v, c);
+  const sth = (k, lbl) => `<th class="sort${divSort === k ? ' on' : ''}" data-dsort="${k}">${lbl}<span class="ar">${divSort === k ? '▼' : ''}</span></th>`;
   const totGross = rows.reduce((a, x) => a + T(x.gross, x.p.cur), 0);
   const nextEx = x => { if (x.d.ex) return {d: x.d.ex, est: false}; if (!x.d.lastDate || !x.d.n) return null;
     let t = Date.parse(x.d.lastDate); const step = 365 / x.d.n * 864e5; while (t < Date.now() - 864e5) t += step; return {d: new Date(t).toISOString().slice(0, 10), est: true}; };
-  const soon = rows.map(x => ({x, e: nextEx(x)})).filter(o => o.e && Date.parse(o.e.d) - Date.now() < 31 * 864e5).sort((a, b) => a.e.d.localeCompare(b.e.d));
+  const soon = rows.filter(x => x.d).map(x => ({x, e: nextEx(x)})).filter(o => o.e && Date.parse(o.e.d) - Date.now() < 31 * 864e5).sort((a, b) => a.e.d.localeCompare(b.e.d));
   const body = rows.map(x => {
-    const e = nextEx(x);
+    const e = x.d && x.rate > 0 ? nextEx(x) : null, paying = x.rate > 0;
     return `<tr><td><div class="sym">${esc(x.p.sym)}</div><div class="nm">${esc(x.p.name)}</div></td>
-      <td class="num"><b>${x.yld != null ? (x.yld * 100).toFixed(2) + '%' : '—'}</b></td>
-      <td class="num">${fmt(x.rate, x.p.cur)}</td>
-      <td>${freqTxt(x.d.n)}</td>
+      <td class="num">${paying && x.yld != null ? `<span class="yl ${ylTier(x.yld)}">${(x.yld * 100).toFixed(2)}%</span>` : '<span class="nm">הפסיקה לשלם</span>'}</td>
+      <td class="num rcv">${x.p.div ? fmt(T(x.p.div, x.p.cur), B) : '—'}</td>
+      <td class="num">${paying ? fmt(T(x.gross * (1 - DIV_TAX), x.p.cur), B) + `<div class="nm">${fmt(T(x.gross * (1 - DIV_TAX), x.p.cur) / 12, B)} לחודש</div>` : '—'}</td>
+      <td class="num">${paying ? fmt(x.rate, x.p.cur) : '—'}</td>
+      <td>${paying ? freqTxt(x.d.n) : '—'}</td>
       <td class="num">${e ? esc(dmy(e.d)) + (e.est ? '<div class="nm">משוער</div>' : '') : '—'}</td>
-      <td class="num ${cls(x.d.g5)}">${x.d.g5 != null ? pct(x.d.g5) + '<div class="nm">בשנה</div>' : '—'}</td>
-      <td class="num">${x.yoc != null ? (x.yoc * 100).toFixed(2) + '%' : '—'}</td>
-      <td class="num">${fmt(T(x.gross * (1 - DIV_TAX), x.p.cur), B)}<div class="nm">${fmt(T(x.gross * (1 - DIV_TAX), x.p.cur) / 12, B)} לחודש</div></td>
-      <td class="num">${x.p.div ? fmt(T(x.p.div, x.p.cur), B) : '—'}</td></tr>`;
+      <td class="num ${paying ? cls(x.d.g5) : ''}">${paying && x.d.g5 != null ? pct(x.d.g5) + '<div class="nm">בשנה</div>' : '—'}</td>
+      <td class="num">${paying && x.yoc != null ? (x.yoc * 100).toFixed(2) + '%' : '—'}</td></tr>`;
   }).join('');
+  const tiers = {hi: 0, mid: 0, lo: 0}; rows.forEach(x => { if (x.rate > 0 && x.yld != null) tiers[ylTier(x.yld)]++; });
   return `<div class="panel divtable"><div class="toolbar"><h2>דיבידנד לפי מניה <span class="info" tabindex="0" data-tip="הנתונים מ-Yahoo Finance ומתעדכנים פעם ביום. דיבידנד שנתי למניה: התשלום האחרון כפול מספר התשלומים בשנה. תשואה: הדיבידנד השנתי חלקי המחיר היום. תשואה על העלות: חלקי מחיר הקנייה הממוצע שלך. צפי שנתי נטו: כמות × דיבידנד שנתי, פחות 25% מס שמנוכה במקור. תאריך אקס: מי שמחזיק את המניה לפני התאריך הזה מקבל את התשלום הבא. 'משוער' לפי התשלום האחרון והתדירות.">i</span></h2>
       <div class="nm">צפי שנתי נטו לכל התיק: <b>${fmt(totGross * (1 - DIV_TAX), B)}</b> · ${fmt(totGross * (1 - DIV_TAX) / 12, B)} בממוצע לחודש</div></div>
     ${soon.length ? `<div class="exsoon"><b>אקס דיבידנד בחודש הקרוב:</b> ${soon.map(o => `<span>${esc(o.x.p.sym)} ${esc(dmy(o.e.d).slice(0, 5))}${o.e.est ? '*' : ''}</span>`).join('')}${soon.some(o => o.e.est) ? '<small>* משוער</small>' : ''}</div>` : ''}
-    <div class="tablewrap"><table class="sticky1"><thead><tr><th>מניה</th><th>תשואת דיבידנד</th><th>דיבידנד שנתי למניה</th><th>תדירות</th><th>אקס דיבידנד הבא</th><th>צמיחה 5 שנים</th><th>תשואה על העלות</th><th>צפי שנתי נטו</th><th>התקבל עד היום</th></tr></thead>
+    <div class="yllegend">תשואת דיבידנד: <span class="yl hi">מעל 4% (${tiers.hi})</span><span class="yl mid">בין 2% ל-4% (${tiers.mid})</span><span class="yl lo">מתחת ל-2% (${tiers.lo})</span><span>· לחיצה על כותרת ממיינת</span></div>
+    <div class="tablewrap"><table class="sticky1"><thead><tr><th>מניה</th>${sth('yld', 'תשואת דיבידנד')}${sth('rcv', 'התקבל עד היום')}${sth('fc', 'צפי שנתי נטו')}<th>דיבידנד שנתי למניה</th><th>תדירות</th><th>אקס דיבידנד הבא</th><th>צמיחה 5 שנים</th>${sth('yoc', 'תשואה על העלות')}</tr></thead>
     <tbody>${body}</tbody></table></div>
     ${none ? `<div class="hint">${none} מניות בתיק לא משלמות דיבידנד.</div>` : ''}</div>`;
 }
 
 // ---- allocation by sector (history.json "sec": a stock's sector, or a fund's split by sector) ----
-let allocMode = 'stock';
+let allocMode = 'stock', secOpen = null;
 try { allocMode = localStorage.getItem('portfolio-tracker-alloc') || 'stock'; } catch(e){}
 const SECTOR_HE = {technology: 'טכנולוגיה', financial_services: 'פיננסים', healthcare: 'בריאות', consumer_cyclical: 'צריכה מחזורית',
   consumer_defensive: 'צריכה בסיסית', communication_services: 'תקשורת', industrials: 'תעשייה', energy: 'אנרגיה',
@@ -948,12 +976,13 @@ function sectorItems(open, B){
   for (const p of open){
     const v = toBase(p.value, p.cur); if (!(v > 0)) continue;
     const w = (HIST.sec[ySym(p.sym)] || {}).w;
-    if (!w){ m['לא ידוע'] = (m['לא ידוע'] || 0) + v; continue; }
+    const add = (lbl, f) => { const o = m[lbl] || (m[lbl] = {v: 0, parts: []}); o.v += v * f; o.parts.push({sym: p.sym, v: v * f, f}); };
+    if (!w){ add('לא ידוע', 1); continue; }
     let used = 0;
-    for (const [k, f] of Object.entries(w)){ const lbl = SECTOR_HE[k] || 'אחר'; m[lbl] = (m[lbl] || 0) + v * f; used += f; }
-    if (used < 0.995) m['אחר'] = (m['אחר'] || 0) + v * (1 - used);
+    for (const [k, f] of Object.entries(w)){ add(SECTOR_HE[k] || 'אחר', f); used += f; }
+    if (used < 0.995) add('אחר', 1 - used);
   }
-  const items = Object.entries(m).map(([label, v]) => ({label, v, other: label === 'אחר' || label === 'לא ידוע'})).filter(x => x.v > 0.5).sort((a, b) => b.v - a.v);
+  const items = Object.entries(m).map(([label, o]) => ({label, v: o.v, parts: o.parts.filter(x => x.v > 0.5 && x.v >= o.v * 0.001).sort((a, b) => b.v - a.v), other: label === 'אחר' || label === 'לא ידוע'})).filter(x => x.v > 0.5).sort((a, b) => b.v - a.v);
   return items.length > 1 ? items : null;
 }
 
@@ -1544,7 +1573,11 @@ app.addEventListener('click', e => {
   if (t.id === 'dlBackup' || t.id === 'dlBackup2'){ downloadBackup(); return; }
   if (t.id === 'bkSnooze'){ try { localStorage.setItem(LS_SNOOZE, String(Date.now())); } catch(e){} render(true); return; }
   if (t.id === 'exportCsv'){ exportCsv(); return; }
-  if (t.dataset.alloc){ allocMode = t.dataset.alloc; try { localStorage.setItem('portfolio-tracker-alloc', allocMode); } catch(e){} const b = app.querySelector('.alloc2 .dc'); if (b) delete b.dataset.def; render(true); return; }
+  if (t.dataset.alloc){ allocMode = t.dataset.alloc; secOpen = null; try { localStorage.setItem('portfolio-tracker-alloc', allocMode); } catch(e){} const b = app.querySelector('.alloc2 .dc'); if (b) delete b.dataset.def; render(true); return; }
+  const sr = t.closest && (t.closest('.lg[data-sec]') || (t.closest('.sl[data-k]') && app.querySelector(`.lg[data-sec][data-k="${t.closest('.sl[data-k]').dataset.k}"]`)));
+  if (sr){ secOpen = secOpen === sr.dataset.sec ? null : sr.dataset.sec; render(true); return; }
+  const ds = t.closest && t.closest('th[data-dsort]');
+  if (ds){ divSort = ds.dataset.dsort; try { localStorage.setItem('portfolio-tracker-divsort', divSort); } catch(e){} render(true); return; }
   if (t.dataset.hrange){ histRange = t.dataset.hrange; render(true); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
