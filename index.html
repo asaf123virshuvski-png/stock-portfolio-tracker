@@ -965,20 +965,31 @@ function portYield(open){
 }
 const yldTd = p => { const y = p.qty > 0 ? stockYield(p) : null, r = divRate(divInfo(p.sym));
   return `<td class="num">${y ? `<span class="yl ${ylTier(y)}">${(y * 100).toFixed(2)}%</span>${p.avg ? `<div class="nm">${(r / p.avg * 100).toFixed(2)}% על העלות</div>` : ''}` : y === 0 ? '<span class="nm">0%</span>' : '—'}</td>`; };
-let divSort = 'yld';
+let divSort = 'yld', divDir = 0; // divDir 0 = the column's natural direction
+const DIV_ASC = {sym: 1, ex: 1};
 try { divSort = localStorage.getItem('portfolio-tracker-divsort') || 'yld'; } catch(e){}
 const ylTier = y => y == null ? '' : y >= 0.04 ? 'hi' : y >= 0.02 ? 'mid' : 'lo';
 function divTable(open, B){
   if (!HIST || !HIST.div) return '';
   const T = (v, c) => toBase(v, c);
-  const key = {yld: x => x.yld ?? -1, rcv: x => T(x.p.div || 0, x.p.cur), fc: x => T(x.gross, x.p.cur), yoc: x => x.yoc ?? -1}[divSort] || (x => x.yld ?? -1);
-  const rows = divForecast(open).filter(x => x.rate > 0 || x.p.div > 0).sort((a, b) => key(b) - key(a));
-  if (!rows.length) return '';
-  const none = open.length - rows.length;
-  const sth = (k, lbl) => `<th class="sort${divSort === k ? ' on' : ''}" data-dsort="${k}">${lbl}<span class="ar">${divSort === k ? '▼' : ''}</span></th>`;
-  const totGross = rows.reduce((a, x) => a + T(x.gross, x.p.cur), 0);
   const nextEx = x => { if (x.d.ex) return {d: x.d.ex, est: false}; if (!x.d.lastDate || !x.d.n) return null;
     let t = Date.parse(x.d.lastDate); const step = 365 / x.d.n * 864e5; while (t < Date.now() - 864e5) t += step; return {d: new Date(t).toISOString().slice(0, 10), est: true}; };
+  // every column sorts; first click: text and dates A→Z / soonest first, numbers biggest first; next click flips
+  const pay = x => x.rate > 0;
+  const keys = {sym: x => x.p.sym, yld: x => pay(x) ? x.yld : null, rcv: x => T(x.p.div || 0, x.p.cur), fc: x => pay(x) ? T(x.gross, x.p.cur) : null,
+    rate: x => pay(x) ? T(x.rate, x.p.cur) : null, freq: x => pay(x) ? x.d.n : null, ex: x => { const e = pay(x) && x.d ? nextEx(x) : null; return e ? e.d : null; },
+    g5: x => pay(x) ? x.d.g5 : null, yoc: x => pay(x) ? x.yoc : null};
+  const g = keys[divSort] || keys.yld, dir = divDir || (DIV_ASC[divSort] ? 1 : -1);
+  const rows = divForecast(open).filter(x => x.rate > 0 || x.p.div > 0).map((x, i) => [g(x), i, x]).sort((a, b) => {
+    const u = a[0], v = b[0];
+    if (u == null || v == null) return u == null && v == null ? a[1] - b[1] : u == null ? 1 : -1;
+    const c = typeof u === 'string' ? u.localeCompare(v) : u - v;
+    return c ? c * dir : a[1] - b[1];
+  }).map(t => t[2]);
+  if (!rows.length) return '';
+  const none = open.length - rows.length;
+  const sth = (k, lbl) => `<th class="sort${divSort === k ? ' on' : ''}" data-dsort="${k}">${lbl}<span class="ar">${divSort === k ? (dir > 0 ? '▲' : '▼') : ''}</span></th>`;
+  const totGross = rows.reduce((a, x) => a + T(x.gross, x.p.cur), 0);
   const soon = rows.filter(x => x.d).map(x => ({x, e: nextEx(x)})).filter(o => o.e && Date.parse(o.e.d) - Date.now() < 31 * 864e5).sort((a, b) => a.e.d.localeCompare(b.e.d));
   const body = rows.map(x => {
     const e = x.d && x.rate > 0 ? nextEx(x) : null, paying = x.rate > 0;
@@ -997,7 +1008,7 @@ function divTable(open, B){
       <div class="nm">צפי שנתי נטו לכל התיק: <b>${fmt(totGross * (1 - DIV_TAX), B)}</b> · ${fmt(totGross * (1 - DIV_TAX) / 12, B)} בממוצע לחודש</div></div>
     ${soon.length ? `<div class="exsoon"><b>אקס דיבידנד בחודש הקרוב:</b> ${soon.map(o => `<span>${esc(o.x.p.sym)} ${esc(dmy(o.e.d).slice(0, 5))}${o.e.est ? '*' : ''}</span>`).join('')}${soon.some(o => o.e.est) ? '<small>* משוער</small>' : ''}</div>` : ''}
     <div class="yllegend">תשואת דיבידנד: <span class="yl hi">מעל 4% (${tiers.hi})</span><span class="yl mid">בין 2% ל-4% (${tiers.mid})</span><span class="yl lo">מתחת ל-2% (${tiers.lo})</span><span>· לחיצה על כותרת ממיינת</span></div>
-    <div class="tablewrap"><table class="sticky1"><thead><tr><th>מניה</th>${sth('yld', 'תשואת דיבידנד')}${sth('rcv', 'התקבל עד היום')}${sth('fc', 'צפי שנתי נטו')}<th>דיבידנד שנתי למניה</th><th>תדירות</th><th>אקס דיבידנד הבא</th><th>צמיחה 5 שנים</th>${sth('yoc', 'תשואה על העלות')}</tr></thead>
+    <div class="tablewrap"><table class="sticky1"><thead><tr>${sth('sym', 'מניה')}${sth('yld', 'תשואת דיבידנד')}${sth('rcv', 'התקבל עד היום')}${sth('fc', 'צפי שנתי נטו')}${sth('rate', 'דיבידנד שנתי למניה')}${sth('freq', 'תדירות')}${sth('ex', 'אקס דיבידנד הבא')}${sth('g5', 'צמיחה 5 שנים')}${sth('yoc', 'תשואה על העלות')}</tr></thead>
     <tbody>${body}</tbody></table></div>
     ${none ? `<div class="hint">${none} מניות בתיק לא משלמות דיבידנד.</div>` : ''}</div>`;
 }
@@ -1636,7 +1647,7 @@ app.addEventListener('click', e => {
   const sr = t.closest && (t.closest('.lg[data-sec]') || (t.closest('.sl[data-k]') && app.querySelector(`.lg[data-sec][data-k="${t.closest('.sl[data-k]').dataset.k}"]`)));
   if (sr){ secOpen = secOpen === sr.dataset.sec ? null : sr.dataset.sec; render(true); return; }
   const ds = t.closest && t.closest('[data-dsort]');
-  if (ds){ divSort = ds.dataset.dsort; try { localStorage.setItem('portfolio-tracker-divsort', divSort); } catch(e){} render(true); return; }
+  if (ds){ const k = ds.dataset.dsort; divDir = ds.tagName === 'TH' && k === divSort ? -(divDir || (DIV_ASC[k] ? 1 : -1)) : 0; divSort = k; try { localStorage.setItem('portfolio-tracker-divsort', divSort); } catch(e){} render(true); return; }
   if (t.dataset.hrange){ histRange = t.dataset.hrange; render(true); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
