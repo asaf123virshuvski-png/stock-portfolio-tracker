@@ -299,6 +299,13 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .bankbtn{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .bankres{margin-top:10px;font-size:13.5px}
 .bankres ul{margin:6px 0 0;padding-inline-start:18px;color:var(--muted);font-size:13px}
+.pcol{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-inline-end:6px;padding:0;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;vertical-align:-4px;transition:transform .15s}
+.pcol:hover{color:var(--ink);border-color:var(--muted)}
+.pcol svg{transition:transform .15s}
+.panel.folded .pcol svg{transform:rotate(90deg)}
+.panel.folded{padding-bottom:12px}
+.panel.folded > :not(h2):not(.toolbar), .panel.folded > .toolbar > :not(h2){display:none !important}
+.panel.folded > h2, .panel.folded > .toolbar{margin-bottom:0}
 .exsoon{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;background:var(--bg);border-radius:10px;padding:8px 12px;margin-bottom:10px}
 .exsoon span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 8px;direction:ltr}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -1078,6 +1085,35 @@ const INFO = {
   'מניות משלמות': 'כמה מהמניות שמוחזקות כבר הכניסו לך דיבידנד, מתוך כל המניות בתיק.',
   'הכי הרבה דיבידנדים': 'המניה שהכניסה הכי הרבה דיבידנדים, ואיזה חלק זה מכל הדיבידנדים.',
 };
+// Every panel's title gets an arrow that folds the panel down to its title row (remembered per browser).
+const LS_FOLD = 'portfolio-tracker-folded';
+let FOLDED = new Set();
+try { FOLDED = new Set(JSON.parse(localStorage.getItem(LS_FOLD) || '[]')); } catch(e){}
+function addCollapsers(){
+  app.querySelectorAll('.panel').forEach(panel => {
+    const h = panel.querySelector(':scope > h2, :scope > .toolbar > h2');
+    if (!h || h.querySelector('.pcol')) return;
+    const key = (h.firstChild && h.firstChild.textContent || h.textContent).trim();
+    if (!key) return;
+    const shut = FOLDED.has(key);
+    panel.classList.toggle('folded', shut);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pcol'; b.dataset.pcol = key;
+    b.setAttribute('aria-expanded', String(!shut)); b.setAttribute('aria-label', (shut ? 'פתח את ' : 'כווץ את ') + key);
+    b.title = shut ? 'פתח' : 'כווץ';
+    b.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    h.insertBefore(b, h.firstChild);
+  });
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.pcol'); if (!b) return;
+  const key = b.dataset.pcol, panel = b.closest('.panel');
+  const shut = !FOLDED.has(key); shut ? FOLDED.add(key) : FOLDED.delete(key);
+  try { localStorage.setItem(LS_FOLD, JSON.stringify([...FOLDED])); } catch(_){}
+  panel.classList.toggle('folded', shut);
+  b.setAttribute('aria-expanded', String(!shut)); b.title = shut ? 'פתח' : 'כווץ';
+  b.setAttribute('aria-label', (shut ? 'פתח את ' : 'כווץ את ') + key);
+});
 function addInfoIcons(){
   app.querySelectorAll('.lbl').forEach(el => {
     const t = INFO[el.textContent.trim()]; if (!t || el.querySelector('.info')) return;
@@ -1462,6 +1498,7 @@ function render(keepForm){
   ilSellPick();
   updateNewFields();
   addInfoIcons();
+  addCollapsers();
   addTopScrollbars();
   app.querySelectorAll('.tablewrap').forEach((w, i) => { if (scrolls[i] != null) w.scrollLeft = scrolls[i]; });
   if (focusSel){ const el = app.querySelector(focusSel); if (el) el.focus({preventScroll: true}); }
