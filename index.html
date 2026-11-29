@@ -58,7 +58,8 @@ h2{margin:0 0 14px;font-size:18px;font-weight:600}
 .card.tc.t-r1{background:#fbd5d1;border-color:#fbd5d1;color:#7f1d1d} .card.tc.t-r2{background:#e0675c;border-color:#e0675c;color:#fff}
 .card.tc.t-r3{background:#b4372f;border-color:#b4372f;color:#fff} .card.tc.t-r4{background:#7a1712;border-color:#7a1712;color:#fff}
 .card.tc[class*="t-"] .lbl,.card.tc[class*="t-"] .small,.card.tc[class*="t-"] .val{color:inherit;opacity:1}
-.card.tc[class*="t-"] .lbl,.card.tc[class*="t-"] .small{opacity:.9}
+.card.tc[class*="t-"] .small{opacity:.9}
+.card .lbl,.ins .lbl,.hero-val .lbl{position:relative;z-index:2}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:22px;min-width:0}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
 @media(min-width:900px){.grid2{grid-template-columns:360px minmax(0,1fr)}}
@@ -235,6 +236,12 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 @media (max-width:1100px){.ilcards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.ilcards{grid-template-columns:1fr 1fr}}
 .ilcards-h{grid-column:1/-1;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:-4px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;border:1px solid currentColor;font-size:10px;font-weight:700;font-style:italic;font-family:Georgia,serif;cursor:help;position:relative;margin-inline-start:6px;vertical-align:1px}
+.info:hover,.info:focus{outline:none;background:rgba(127,127,127,.18)}
+.info:hover::after,.info:focus::after{content:attr(data-tip);position:absolute;top:21px;inset-inline-start:-10px;width:min(250px,70vw);background:#1d2321;color:#f3f4f2;padding:9px 11px;border-radius:9px;font:400 12.5px/1.5 Rubik,system-ui,sans-serif;font-style:normal;text-align:right;white-space:normal;z-index:30;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.info.flip:hover::after,.info.flip:focus::after{inset-inline-start:auto;inset-inline-end:-10px}
+.card,.ins,.hero-val{overflow:visible}
+.card:hover,.card:focus-within,.ins:hover,.ins:focus-within,.hero-val:hover,.hero-val:focus-within{position:relative;z-index:6}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .plusbtn[aria-expanded="true"]{transform:rotate(45deg)}
 .iladd{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;align-items:end}
@@ -696,8 +703,43 @@ function grandCards(list, sales){
   const afterTax = value - Math.max(unreal, 0) * TAX;
   return `
       <div class="card"><div class="lbl">כל התיק: שווי בשקלים</div><div class="val">${fmt(value, 'ILS')}</div><div class="small">עלות ${fmt(heldCost, 'ILS')} · אחרי מס ${fmt(afterTax, 'ILS')}</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="רווח אחרי 25% מס על מה שמוחזק + כל הדיבידנדים, בלי רווח שמומש">כל התיק: תשואה נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מהעלות</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="אותה תשואה, בדולרים">כל התיק: תשואה נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מהעלות</div></div>`;
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">כל התיק: תשואה נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מהעלות</div></div>
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">כל התיק: תשואה נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מהעלות</div></div>`;
+}
+// How each summary number is calculated: an (i) next to the label shows it on hover or tap.
+const INFO = {
+  'שווי התיק': 'כמות כפול המחיר העדכני, לכל המניות בדולרים שבידיך. מתחת: כמה שילמת עליהן כולל עמלות קנייה. לא כולל מניות בשקלים.',
+  'שינוי היום': 'כמה השתנה היום שווי המניות בדולרים, לפי השינוי במחיר של כל מניה מסגירת אתמול. האחוז: מתוך השווי של אתמול.',
+  'רווח/הפסד על מה שמוחזק': 'שווי עכשיו פחות העלות של המניות שעדיין בידיך (כולל עמלות קנייה), לפני מס. האחוז: מתוך העלות. לא כולל מניות שנמכרו ולא מניות בשקלים.',
+  'רווח שכבר מומש אחרי 25% מס': 'סך הרווח מכל המכירות בדולרים (תמורה פחות עמלת מכירה ופחות העלות של המניות שנמכרו, לפי FIFO או לפי השיטה שבהגדרות), כפול 0.75. האחוז: מתוך העלות של מה שנמכר. לא כולל דיבידנדים ועמלות שהזנת בטבלת המכירות.',
+  'דיבידנדים שהתקבלו': 'סך כל הדיבידנדים בדולרים שהזנת, גם של מניות שנמכרו. האתר לא מוריד מהם מס, אז כדאי להזין את הסכום שנכנס בפועל. האחוז: מתוך העלות של מה שמוחזק.',
+  'רווח/הפסד אחרי 25% מס': 'הרווח/הפסד על מה שמוחזק כפול 0.75. גם הפסד מוכפל ב-0.75, כי הפסד מקזז מס על רווחים אחרים. האחוז: מתוך העלות של מה שמוחזק.',
+  'תשואה כוללת (נטו + דיבידנדים)': 'רווח/הפסד אחרי 25% מס על מה שמוחזק, ועוד כל הדיבידנדים (גם של מניות שנמכרו). לא כולל רווח שכבר מומש. האחוז: מתוך העלות של מה שמוחזק.',
+  'שווי המניות בשקלים': 'כמות כפול המחיר הנוכחי שהזנת, לכל המניות בשקלים שבידיך. מתחת: כמה שילמת עליהן כולל עמלות.',
+  'רווח נטו אחרי 25% מס (שקלים)': 'שווי פחות עלות של מניות השקלים שבידיך, כפול 0.75. לא כולל דיבידנדים ומכירות. האחוז: מתוך העלות.',
+  'כל התיק: שווי בשקלים': 'שווי כל המניות שבידיך, בדולרים ובשקלים יחד. הדולרים מומרים לפי השער שבכותרת השורה. "אחרי מס": השווי פחות 25% מהרווח שעוד לא מומש.',
+  'כל התיק: תשואה נטו בשקלים': 'רווח/הפסד אחרי 25% מס על כל מה שמוחזק, ועוד כל הדיבידנדים, בדולרים ובשקלים יחד, מומר לשקלים. לא כולל רווח שכבר מומש. האחוז: מתוך העלות של מה שמוחזק.',
+  'כל התיק: תשואה נטו בדולרים': 'אותה תשואה נטו של כל התיק, מחולקת בשער הדולר שבכותרת השורה.',
+  'המובילה היום': 'המניה שעלתה הכי הרבה באחוזים היום, מסגירת אתמול.',
+  'החלשה היום': 'המניה שירדה הכי הרבה באחוזים היום, מסגירת אתמול.',
+  'הכי רווחית בתיק': 'המניה עם אחוז הרווח הגבוה ביותר מתוך העלות שלה, מבין מה שמוחזק.',
+  'הכי חלשה בתיק': 'המניה עם אחוז הרווח הנמוך ביותר (או ההפסד הגדול ביותר) מתוך העלות שלה.',
+  'האחזקה הגדולה': 'המניה עם השווי הגבוה ביותר, ואיזה חלק היא מכל שווי המניות בדולרים.',
+  'ריכוזיות': 'איזה חלק מהשווי נמצא ב-5 המניות הגדולות. מספר גבוה אומר שהתיק פחות מפוזר.',
+  'מניות ברווח': 'כמה מהמניות שבידיך שוות היום יותר ממה ששילמת עליהן.',
+  'אחוז הצלחה במכירות': 'מבין המניות שמכרת, באיזה אחוז מהן סך המכירות יצא ברווח.',
+  'סה"כ התקבל': 'כל הדיבידנדים שהזנת: של מניות שמוחזקות ושל מכירות.',
+  'תשואה על ההשקעה': 'הדיבידנדים של המניות שמוחזקות, מתוך מה ששילמת עליהן.',
+  'הכי הרבה דיבידנדים': 'המניה שהכניסה הכי הרבה דיבידנדים, ואיזה חלק זה מכל הדיבידנדים.',
+};
+function addInfoIcons(){
+  app.querySelectorAll('.lbl').forEach(el => {
+    const t = INFO[el.textContent.trim()]; if (!t || el.querySelector('.info')) return;
+    const i = document.createElement('span');
+    i.className = 'info'; i.tabIndex = 0; i.textContent = 'i'; i.dataset.tip = t; i.setAttribute('role', 'note'); i.setAttribute('aria-label', t);
+    el.appendChild(i);
+  });
+  app.querySelectorAll('.info').forEach(i => { const r = i.getBoundingClientRect(); i.classList.toggle('flip', r.left < 270); });
 }
 function ilForm(){
   return `<form class="iladd" id="ilForm" autocomplete="off">
@@ -962,7 +1004,7 @@ function render(keepForm){
       <div class="card net tc ${cls(tot.realized)} ${tier(realCost ? tot.realized*(1 - TAX)/realCost : null)}"><div class="lbl">רווח שכבר מומש אחרי 25% מס</div><div class="val">${fmtSigned(tot.realized * (1 - TAX), B)}</div><div class="small">${realCost ? pct(tot.realized*(1 - TAX)/realCost) + ' · ' : ''}ממכירות</div></div>
       <div class="card soft-up"><div class="lbl">דיבידנדים שהתקבלו</div><div class="val">${fmt(tot.div, B)}</div><div class="small">${tot.div && tot.cost ? (tot.div/tot.cost*100).toFixed(2) + '% מהעלות' : ''}</div></div>
       <div class="card net tc ${cls(netUnreal)} ${tier(tot.cost ? netUnreal/tot.cost : null)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
-      <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס על מה שמוחזק + כל הדיבידנדים, גם של מניות שנמכרו, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
+      <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
     ${(() => { const a = ilCards(openIL), g = grandCards(list, sales); return a || g ? `<div class="cards ilcards"><div class="ilcards-h">מניות בשקלים${g ? ` · כל התיק יחד (דולר לפי שער ${fxRate().toFixed(3)})` : ''}</div>${a}${g}</div>` : ''; })()}
 
@@ -1046,6 +1088,7 @@ function render(keepForm){
   writeForm(ilState);
   ilSellPick();
   updateNewFields();
+  addInfoIcons();
   addTopScrollbars();
   app.querySelectorAll('.tablewrap').forEach((w, i) => { if (scrolls[i] != null) w.scrollLeft = scrolls[i]; });
   if (focusSel){ const el = app.querySelector(focusSel); if (el) el.focus({preventScroll: true}); }
