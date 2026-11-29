@@ -658,7 +658,7 @@ function tablesFor(L, O, C, SL, ils, B){
     sym: p => p.sym, sec: secKey, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
     value: p => T(p.value, p.cur), unreal: p => p.qty > 0 ? T(p.unreal, p.cur) : null,
     net: p => p.qty > 0 ? T(p.unreal, p.cur) : null, netpct: p => p.qty > 0 ? p.unrealPct : null,
-    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => T(p.div, p.cur), total: p => T(holdNet(p), p.cur),
+    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => T(p.div, p.cur), yld: p => p.qty > 0 ? stockYield(p) : null, total: p => T(holdNet(p), p.cur),
   });
   const rows = holdRows.map(p => {
     const badge = p.src === 'live' ? `<span class="badge live">חי</span>` : p.manual ? `<span class="badge man">ידני</span>` : '';
@@ -677,7 +677,7 @@ function tablesFor(L, O, C, SL, ils, B){
       <td class="num net ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal * (1 - TAX), p.cur) : '—'}</td>
       <td class="num net ${cls(p.unreal)}">${p.qty>0 && p.unrealPct != null ? pct(p.unrealPct * (1 - TAX)) : '—'}</td>
       <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm" title="${p.divDate ? 'עודכן ' + esc(dmy(p.divDate)) : ''}">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}</div></td>
-      ${totalCell(holdNet(p), p.cost, p.cur)}
+      ${ils ? '' : yldTd(p)}${totalCell(holdNet(p), p.cost, p.cur)}
     </tr>${ils && ilEdit === p.sym ? `<tr class="editrow"><td colspan="12">${ilEditForm(p)}</td></tr>` : ''}`;
   }).join('');
 
@@ -731,7 +731,7 @@ function tablesFor(L, O, C, SL, ils, B){
   const salesDiv = SL.reduce((a, s) => a + T(s.div, s.cur), 0);
   const HO = O.filter(p => p.qty > 0), hs = f => HO.reduce((a, p) => a + T(f(p), p.cur), 0);
   const hCost = hs(p => p.cost), hVal = hs(p => p.value), hUn = hs(p => p.unreal), hDiv = hs(p => p.div), hNet = hs(p => holdNet(p));
-  const holdFoot = HO.length ? `<tfoot><tr><td>סה"כ<div class="nm">${HO.length} אחזקות</div></td>${ils ? '' : '<td></td>'}<td></td><td class="num">${fmt(hCost, F)}<div class="nm">עלות</div></td><td></td><td></td><td class="num">${fmt(hVal, F)}</td><td class="num ${cls(hUn)}">${fmtSigned(hUn, F)}</td><td class="num ${cls(hUn)}">${pct(hCost ? hUn/hCost : null)}</td><td class="num net ${cls(hUn)}">${fmtSigned(hUn * (1 - TAX), F)}</td><td class="num net ${cls(hUn)}">${pct(hCost ? hUn*(1 - TAX)/hCost : null)}</td><td class="num">${hDiv ? fmt(hDiv, F) : '—'}</td>${totalCell(hNet, hCost, F)}</tr></tfoot>` : '';
+  const holdFoot = HO.length ? `<tfoot><tr><td>סה"כ<div class="nm">${HO.length} אחזקות</div></td>${ils ? '' : '<td></td>'}<td></td><td class="num">${fmt(hCost, F)}<div class="nm">עלות</div></td><td></td><td></td><td class="num">${fmt(hVal, F)}</td><td class="num ${cls(hUn)}">${fmtSigned(hUn, F)}</td><td class="num ${cls(hUn)}">${pct(hCost ? hUn/hCost : null)}</td><td class="num net ${cls(hUn)}">${fmtSigned(hUn * (1 - TAX), F)}</td><td class="num net ${cls(hUn)}">${pct(hCost ? hUn*(1 - TAX)/hCost : null)}</td><td class="num">${hDiv ? fmt(hDiv, F) : '—'}</td>${ils ? '' : (() => { const y = portYield(HO); return `<td class="num">${y != null ? `<span class="yl ${ylTier(y)}">${(y * 100).toFixed(2)}%</span><div class="nm">ממוצע משוקלל</div>` : '—'}</td>`; })()}${totalCell(hNet, hCost, F)}</tr></tfoot>` : '';
   const salesTotal = SL.reduce((a, s) => a + T(s.profit, s.cur), 0);
 
   return `
@@ -746,8 +746,8 @@ function tablesFor(L, O, C, SL, ils, B){
       </div>
       ${ils && ilAddOpen ? ilForm() : ''}
       ${L.length ? `<div class="tablewrap"><table class="sticky1">
-        <thead><tr>${th(hk,'sym','מניה')}${ils ? '' : th(hk,'sec','סקטור')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
-        <tbody>${rows || '<tr><td colspan="${ils ? 12 : 13}" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
+        <thead><tr>${th(hk,'sym','מניה')}${ils ? '' : th(hk,'sec','סקטור')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${ils ? '' : th(hk,'yld','תשואת דיבידנד')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
+        <tbody>${rows || '<tr><td colspan="${ils ? 12 : 14}" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
         ${ils ? '' : `<div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות למטה, באזור "מניות בשקלים".</div>`}
         ${missingSyms().filter(y => y.endsWith('.TA') === ils).length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().filter(y => y.endsWith('.TA') === ils).join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
       : `<div class="empty">${ils ? 'עדיין אין מניות בשקלים. לחץ על + כדי להוסיף.' : 'עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.'}</div>`}
@@ -956,6 +956,15 @@ function divForecast(open){
     return {p, d, rate, gross: rate * p.qty, yld: p.price ? rate / p.price : null, yoc: p.avg ? rate / p.avg : null};
   });
 }
+// dividend yield of one holding (expected yearly dividend ÷ price today), and the portfolio's value-weighted average
+const stockYield = p => { const r = divRate(divInfo(p.sym)); return HIST && HIST.div && p.price ? r / p.price : null; };
+function portYield(open){
+  if (!HIST || !HIST.div) return null;
+  let d = 0, v = 0; for (const p of open){ const val = toBase(p.value, p.cur); if (!(val > 0)) continue; v += val; d += toBase(divRate(divInfo(p.sym)) * p.qty, p.cur); }
+  return v ? d / v : null;
+}
+const yldTd = p => { const y = p.qty > 0 ? stockYield(p) : null, r = divRate(divInfo(p.sym));
+  return `<td class="num">${y ? `<span class="yl ${ylTier(y)}">${(y * 100).toFixed(2)}%</span>${p.avg ? `<div class="nm">${(r / p.avg * 100).toFixed(2)}% על העלות</div>` : ''}` : y === 0 ? '<span class="nm">0%</span>' : '—'}</td>`; };
 let divSort = 'yld';
 try { divSort = localStorage.getItem('portfolio-tracker-divsort') || 'yld'; } catch(e){}
 const ylTier = y => y == null ? '' : y >= 0.04 ? 'hi' : y >= 0.02 ? 'mid' : 'lo';
