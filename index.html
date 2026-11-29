@@ -219,6 +219,8 @@ tbody tr:hover td.total[class*="t-"]{filter:brightness(1.06)}
 .div-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))!important}
 @media (min-width:1000px){.div-grid{grid-template-columns:repeat(3,1fr)!important}}
 .subhead{font-size:13px;color:var(--muted);font-weight:600;margin:16px 0 2px}
+.sect-ils{border-top:2px dashed var(--line);padding-top:18px;margin-top:6px}
+.sect-h{font-size:21px}
 /* phones */
 @media (max-width:640px){
   body{font-size:14px}
@@ -263,7 +265,7 @@ const saleNet = x => x.profit * (1 - TAX) + (x.div || 0) - (x.xfee || 0); // ext
 const tier = r => r == null || !isFinite(r) || Math.abs(r) < 1e-9 ? '' : (r > 0 ? 't-g' : 't-r') + (Math.abs(r) >= .30 ? 4 : Math.abs(r) >= .15 ? 3 : Math.abs(r) >= .05 ? 2 : 1);
 const totalCell = (v, base, cur) => `<td class="num total ${cls(v)} ${base > 0 ? tier(v / base) : ''}">${fmtSigned(v, cur)}<div class="p">${base > 0 ? pct(v / base) : '—'}</div></td>`;
 const LS_SORT = 'portfolio-tracker-sort';
-let SORT = {hold:{k:'value',d:-1}, sales:{k:'date',d:-1}, hist:{k:'date',d:-1}};
+let SORT = {hold:{k:'value',d:-1}, sales:{k:'date',d:-1}, holdIL:{k:'value',d:-1}, salesIL:{k:'date',d:-1}, hist:{k:'date',d:-1}};
 try { const v = JSON.parse(localStorage.getItem(LS_SORT) || 'null'); if (v) SORT = Object.assign(SORT, v); } catch(e){}
 // Sort rows by a column; text compares alphabetically, numbers by size, missing values always last.
 function sortRows(rows, table, getters){
@@ -335,11 +337,11 @@ async function refreshQuotes(){
   saveQuoteCache(); refreshing = false;
   safeRender();
 }
-const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && !Q[ySym(s)]).map(ySym))] : [];
+const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && S.stocks[s].cur !== 'ILS' && !Q[ySym(s)]).map(ySym))] : [];
 const fxRate = () => (S.fxAuto && liveFx) ? liveFx : (Number(S.fx) || 1);
 function priceOf(sym){
   const st = S.stocks[sym] || {}; const q = Q[ySym(sym)];
-  if (!st.manual && q) return {price: q.price, prev: q.prev, src: 'live', t: q.t};
+  if (!st.manual && q && st.cur !== 'ILS') return {price: q.price, prev: q.prev, src: 'live', t: q.t}; // shekel stocks: prices typed by hand
   return {price: st.price, prev: null, src: st.price != null ? 'manual' : null, date: st.priceDate};
 }
 
@@ -523,26 +525,21 @@ function insights(open, sales, tot, B){
   return `<div class="panel insights"><h2>תובנות</h2><div class="ins-grid">${t.join('')}</div></div>`;
 }
 
-function render(keepForm){
-  const formState = keepForm ? readForm() : null;
-  const {pos, tot, sales} = compute();
-  const list = Object.values(pos).sort((a,b) => toBase(b.value,b.cur) - toBase(a.value,a.cur));
-  const open = list.filter(p => p.qty > 0), closed = list.filter(p => p.qty <= 0);
-  const B = S.base;
-  const netUnreal = tot.unreal * (1 - TAX);
-  const realCost = sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0);
-  const heldNet = open.reduce((a, p) => a + toBase(holdNet(p), p.cur), 0); // after-tax open P&L + dividends of held stocks, no realized
-
-  const holdRows = sortRows(showClosed ? list : open, 'hold', {
+// Holdings + sales tables for one market. USD: live prices, amounts in the display currency.
+// ILS: prices typed by hand, everything in shekels.
+function tablesFor(L, O, C, SL, ils, B){
+  const hk = ils ? 'holdIL' : 'hold', sk = ils ? 'salesIL' : 'sales', F = ils ? 'ILS' : B;
+  const T = (v, c) => ils ? v : toBase(v, c);
+  const holdRows = sortRows(showClosed ? L : O, hk, {
     sym: p => p.sym, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
-    value: p => toBase(p.value, p.cur), unreal: p => p.qty > 0 ? toBase(p.unreal, p.cur) : null,
-    net: p => p.qty > 0 ? toBase(p.unreal, p.cur) : null, netpct: p => p.qty > 0 ? p.unrealPct : null,
-    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => toBase(p.div, p.cur), total: p => toBase(holdNet(p), p.cur),
+    value: p => T(p.value, p.cur), unreal: p => p.qty > 0 ? T(p.unreal, p.cur) : null,
+    net: p => p.qty > 0 ? T(p.unreal, p.cur) : null, netpct: p => p.qty > 0 ? p.unrealPct : null,
+    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => T(p.div, p.cur), total: p => T(holdNet(p), p.cur),
   });
   const rows = holdRows.map(p => {
     const badge = p.src === 'live' ? `<span class="badge live">חי</span>` : p.manual ? `<span class="badge man">ידני</span>` : '';
     const when = p.src === 'live' ? (p.priceT ? hm(p.priceT) : '') : (p.priceDate ? 'עודכן ' + dmy(p.priceDate) : '');
-    const back = p.manual ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
+    const back = p.manual && !ils ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
     return `
     <tr class="${p.qty<=0?'closed':''}">
       <td><div class="sym">${esc(p.sym)}</div><div class="nm">${esc(p.name)}${p.qty<=0?' · נמכרה':''}</div></td>
@@ -561,7 +558,7 @@ function render(keepForm){
   }).join('');
 
   // One row per symbol: sums and weighted averages of all its sales; click the symbol to see each sale.
-  const groups = Object.values(sales.reduce((m, x) => {
+  const groups = Object.values(SL.reduce((m, x) => {
     const g = m[x.sym] ||= {sym:x.sym, name:x.name, cur:x.cur, now:x.now, items:[], qty:0, cost:0, gross:0, fee:0, profit:0, div:0, xfee:0, date:''};
     g.items.push(x); g.qty += x.qty; g.cost += x.cost; g.gross += x.qty*x.price; g.fee += x.fee; g.profit += x.profit; g.div += x.div || 0; g.xfee += x.xfee || 0;
     if (x.date > g.date) g.date = x.date;
@@ -570,10 +567,10 @@ function render(keepForm){
     avg: g.qty ? g.cost/g.qty : null, price: g.qty ? g.gross/g.qty : null, proceeds: g.gross - g.fee,
     pct: g.cost > 0 ? g.profit/g.cost : null,
   }));
-  const saleSorted = sortRows(groups.sort((a,b) => b.date.localeCompare(a.date)), 'sales', {
+  const saleSorted = sortRows(groups.sort((a,b) => b.date.localeCompare(a.date)), sk, {
     date: x => x.date, sym: x => x.sym, qty: x => x.qty, avg: x => x.avg, price: x => x.price,
-    proceeds: x => toBase(x.proceeds, x.cur), profit: x => toBase(x.profit, x.cur), net: x => toBase(x.profit, x.cur), netpct: x => x.pct, pct: x => x.pct,
-    now: x => x.now, div: x => toBase(x.div, x.cur), xfee: x => toBase(x.xfee, x.cur), total: x => toBase(saleNet(x), x.cur),
+    proceeds: x => T(x.proceeds, x.cur), profit: x => T(x.profit, x.cur), net: x => T(x.profit, x.cur), netpct: x => x.pct, pct: x => x.pct,
+    now: x => x.now, div: x => T(x.div, x.cur), xfee: x => T(x.xfee, x.cur), total: x => T(saleNet(x), x.cur),
   });
   const qtyTxt = q => q.toLocaleString('en-US',{maximumFractionDigits:4});
   const saleCells = (s, divCell, feeCell) => `
@@ -596,17 +593,59 @@ function render(keepForm){
       const s = Object.assign({}, g.items[0], {proceeds: g.proceeds});
       return `<tr><td>${esc(dmy(s.date))}</td><td><div class="sym">${esc(s.sym)}</div><div class="nm">${esc(s.name)}</div></td>${saleCells(s, divInput(s), feeInput(s))}</tr>`;
     }
-    const open = openSales.has(g.sym);
+    const isOpen = openSales.has(g.sym);
     const items = [...g.items].sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id);
-    return `<tr class="grp${open ? ' open' : ''}">
+    return `<tr class="grp${isOpen ? ' open' : ''}">
       <td>${esc(dmy(g.date))}<div class="nm">${g.items.length} מכירות</div></td>
-      <td><button class="grpbtn" data-grp="${esc(g.sym)}" aria-expanded="${open}"><span class="car">${open ? '▾' : '◂'}</span> <span class="sym">${esc(g.sym)}</span></button><div class="nm">${esc(g.name)}</div></td>
+      <td><button class="grpbtn" data-grp="${esc(g.sym)}" aria-expanded="${isOpen}"><span class="car">${isOpen ? '▾' : '◂'}</span> <span class="sym">${esc(g.sym)}</span></button><div class="nm">${esc(g.name)}</div></td>
       ${saleCells(g, g.div ? fmt(g.div, g.cur) : '—', g.xfee ? `<span class="down">-${fmt(g.xfee, g.cur)}</span>` : '—')}
-    </tr>` + (open ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>`).join('') : '');
+    </tr>` + (isOpen ? items.map(s => `<tr class="sub"><td>${esc(dmy(s.date))}</td><td class="nm">מכירה</td>${saleCells(Object.assign({}, s, {proceeds: s.qty*s.price - s.fee}), divInput(s), feeInput(s))}</tr>`).join('') : '');
   }).join('');
-  const salesFee = sales.reduce((a, s) => a + toBase(s.xfee, s.cur), 0);
-  const salesDiv = sales.reduce((a, s) => a + toBase(s.div, s.cur), 0);
-  const salesTotal = sales.reduce((a, s) => a + toBase(s.profit, s.cur), 0);
+  const salesFee = SL.reduce((a, s) => a + T(s.xfee, s.cur), 0);
+  const salesDiv = SL.reduce((a, s) => a + T(s.div, s.cur), 0);
+  const salesTotal = SL.reduce((a, s) => a + T(s.profit, s.cur), 0);
+
+  return `
+    <div class="panel">
+      <div class="toolbar">
+        <h2>${ils ? 'אחזקות בשקלים' : 'המניות שלי'}</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${C.length ? `<button class="link" id="toggleClosed">${showClosed?'הסתר מניות שנמכרו':'הצג גם מניות שנמכרו'}</button>` : ''}
+          ${L.length && !ils ? `<button class="btn ghost" id="refreshBtn" type="button" ${quoteState==='loading'?'disabled':''}>רענן מחירים</button>` : ''}
+        </div>
+      </div>
+      ${L.length ? `<div class="tablewrap"><table class="sticky1">
+        <thead><tr>${th(hk,'sym','מניה')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
+        <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
+        ${ils ? '' : `<div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות למטה, באזור "מניות בשקלים".</div>`}
+        ${!ils && missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
+      : `<div class="empty">${ils ? 'עדיין אין מניות בשקלים. הוסף קנייה בטופס "פעולה חדשה" ובחר בורסה "תל אביב (₪)".' : 'עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.'}</div>`}
+    </div>
+
+    <div class="panel">
+      <h2>${ils ? 'מכירות בשקלים' : 'מכירות ורווח שמומש'}</h2>
+      ${SL.length ? `<div class="tablewrap"><table>
+        <thead><tr>${th(sk,'date','תאריך')}${th(sk,'sym','מניה')}${th(sk,'qty','כמות')}${th(sk,'avg','מחיר קנייה ממוצע')}${th(sk,'price','מחיר מכירה')}${th(sk,'proceeds','תמורה')}${th(sk,'profit','רווח')}${th(sk,'pct','%')}${th(sk,'net','רווח אחרי 25% מס')}${th(sk,'netpct','% נטו')}${th(sk,'now','מחיר היום')}${th(sk,'div','דיבידנדים')}${th(sk,'xfee','עמלות')}${th(sk,'total','סה"כ רווח נטו')}</tr></thead>
+        <tbody>${saleRows}</tbody>
+        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, F)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), F)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, B) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, SL.reduce((a, x) => a + T(x.cost, x.cur), 0), F)}</tr></tfoot>
+        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים ועמלות לכל מכירה. העמלות יורדות מהרווח הנטו.</div>` : `<div class="empty">${ils ? 'עדיין לא נמכרו מניות בשקלים' : 'עדיין לא נמכרו מניות'}</div>`}
+    </div>
+
+`;
+}
+
+function render(keepForm){
+  const formState = keepForm ? readForm() : null;
+  const {pos, tot, sales} = compute();
+  const list = Object.values(pos).sort((a,b) => toBase(b.value,b.cur) - toBase(a.value,a.cur));
+  const open = list.filter(p => p.qty > 0), closed = list.filter(p => p.qty <= 0);
+  const B = S.base;
+  const netUnreal = tot.unreal * (1 - TAX);
+  const realCost = sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0);
+  const isIL = x => x.cur === 'ILS';
+  const listUS = list.filter(p => !isIL(p)), openUS = open.filter(p => !isIL(p)), closedUS = closed.filter(p => !isIL(p)), salesUS = sales.filter(x => !isIL(x));
+  const listIL = list.filter(isIL), openIL = open.filter(isIL), closedIL = closed.filter(isIL), salesIL = sales.filter(isIL);
+  const heldNet = open.reduce((a, p) => a + toBase(holdNet(p), p.cur), 0); // after-tax open P&L + dividends of held stocks, no realized
 
   const txTotal = t => t.type === 'dividend' ? t.amount : t.qty*t.price + (t.type==='buy'?1:-1)*(t.fee||0);
   const txCur = t => (S.stocks[t.sym]||{}).cur || 'USD';
@@ -686,31 +725,9 @@ function render(keepForm){
 
     ${insights(open, sales, tot, B)}
 
-    <div class="panel">
-      <div class="toolbar">
-        <h2>המניות שלי</h2>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          ${closed.length ? `<button class="link" id="toggleClosed">${showClosed?'הסתר מניות שנמכרו':'הצג גם מניות שנמכרו'}</button>` : ''}
-          ${list.length ? `<button class="btn ghost" id="refreshBtn" type="button" ${quoteState==='loading'?'disabled':''}>רענן מחירים</button>` : ''}
-        </div>
-      </div>
-      ${list.length ? `<div class="tablewrap"><table class="sticky1">
-        <thead><tr>${th('hold','sym','מניה')}${th('hold','qty','כמות')}${th('hold','avg','מחיר קנייה ממוצע')}${th('hold','price','מחיר נוכחי')}${th('hold','day','היום')}${th('hold','value','שווי')}${th('hold','unreal','רווח/הפסד')}${th('hold','pct','%')}${th('hold','net','רווח אחרי 25% מס')}${th('hold','netpct','% נטו')}${th('hold','div','סה"כ דיבידנדים')}${th('hold','total','סה"כ רווח נטו')}</tr></thead>
-        <tbody>${rows || '<tr><td colspan="12" class="empty">כל המניות נמכרו</td></tr>'}</tbody></table></div>
-        <div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות בשקלים.</div>
-        ${missingSyms().length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
-      : `<div class="empty">עדיין אין מניות. הוסף קנייה ראשונה בטופס למטה.</div>`}
-    </div>
-
-    <div class="panel">
-      <h2>מכירות ורווח שמומש</h2>
-      ${sales.length ? `<div class="tablewrap"><table>
-        <thead><tr>${th('sales','date','תאריך')}${th('sales','sym','מניה')}${th('sales','qty','כמות')}${th('sales','avg','מחיר קנייה ממוצע')}${th('sales','price','מחיר מכירה')}${th('sales','proceeds','תמורה')}${th('sales','profit','רווח')}${th('sales','pct','%')}${th('sales','net','רווח אחרי 25% מס')}${th('sales','netpct','% נטו')}${th('sales','now','מחיר היום')}${th('sales','div','דיבידנדים')}${th('sales','xfee','עמלות')}${th('sales','total','סה"כ רווח נטו')}</tr></thead>
-        <tbody>${saleRows}</tbody>
-        <tfoot><tr><td colspan="6">סה"כ</td><td class="num ${cls(salesTotal)}">${fmtSigned(salesTotal, B)}</td><td></td><td class="num net ${cls(salesTotal)}">${fmtSigned(salesTotal * (1 - TAX), B)}</td><td></td><td></td><td class="num">${salesDiv ? fmt(salesDiv, B) : '—'}</td><td class="num ${salesFee ? 'down' : ''}">${salesFee ? '-' + fmt(salesFee, B) : '—'}</td>${totalCell(salesTotal * (1 - TAX) + salesDiv - salesFee, sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0), B)}</tr></tfoot>
-        </table></div><div class="hint">לחיצה על כותרת ממיינת את הטבלה, ולחיצה נוספת הופכת את הסדר. מניה שנמכרה כמה פעמים מופיעה בשורה אחת מסוכמת. לחיצה על הסימול פותחת את פירוט כל מכירה, ושם אפשר להזין דיבידנדים ועמלות לכל מכירה. העמלות יורדות מהרווח הנטו.</div>` : `<div class="empty">עדיין לא נמכרו מניות</div>`}
-    </div>
-
+    ${tablesFor(listUS, openUS, closedUS, salesUS, false, B)}
+    <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מחירים מזינים ידנית בעמודת "מחיר נוכחי". כדי להוסיף מניה, בטופס "פעולה חדשה" בוחרים בורסה "תל אביב (₪)".</div>
+    ${tablesFor(listIL, openIL, closedIL, salesIL, true, B)}</div>
     <div class="duo">
       ${allocItems.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocItems, B)}</div>` : ''}
       ${open.length ? divPanel(open, sales, tot, B) : ''}
