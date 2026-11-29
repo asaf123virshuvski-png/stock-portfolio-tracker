@@ -74,7 +74,7 @@ def quote(symbol):
 
 def main(src, dst):
     with open(src, encoding="utf-8") as f:
-        symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""})
+        symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""} | {"SPY"})  # SPY: S&P 500 comparison
     quotes, failed = {}, []
     for s in symbols:
         try:

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [symbols.txt, scripts/fetch_prices.py]
+    paths: [symbols.txt, scripts/fetch_prices.py, scripts/fetch_history.py]
 
 permissions:
   contents: write
@@ -26,12 +26,17 @@ jobs:
       - run: pip install --quiet "yfinance>=0.2.54"
       - name: Fetch quotes
         run: python3 scripts/fetch_prices.py symbols.txt prices.json
+      - name: Weekly price history (refreshed once a day, otherwise kept from the data branch)
+        run: |
+          curl -sfL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/history.json" -o history.json || true
+          fresh=$(python3 -c "import json,sys,datetime as d;h=json.load(open('history.json'));t=d.datetime.fromisoformat(h['updated']);print(int((d.datetime.now(d.timezone.utc)-t).total_seconds()<72000))" 2>/dev/null || echo 0)
+          if [ "$fresh" != "1" ] || [ "${{ github.event_name }}" != "schedule" ]; then python3 scripts/fetch_history.py symbols.txt history.json || true; fi
       - name: Publish prices.json to the data branch
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir out && cp prices.json out/ && cd out
+          mkdir out && cp prices.json out/ && { [ -s history.json ] && cp history.json out/ || true; } && cd out
           git init -q -b data
-          git add prices.json
+          git add .
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Update prices"
           git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
