@@ -470,7 +470,6 @@ function divPanel(open, sales, tot, B){
     byAmt.length ? tile('הכי הרבה דיבידנדים', esc(byAmt[0].sym), L(fmt(byAmt[0].d, B)) + ' · ' + (byAmt[0].d/total*100).toFixed(0) + '% מהסך') : '',
     byYoc.length ? tile('החזר הכי גבוה מההשקעה', esc(byYoc[0].sym), L((byYoc[0].d/byYoc[0].c*100).toFixed(1) + '%') + ' מהעלות חזר') : '',
     tile('מניות משלמות', `${held.length}<small>/${open.length}</small>`, 'מהמניות בתיק'),
-    tile('אחרי 25% מס', L(fmt(total * (1 - TAX), B)), 'אם הסכומים לפני מס'),
   ].join('');
   const max = byAmt.length ? byAmt[0].d : 1;
   const bars = byAmt.slice(0, 8).map((x, n) => `<div class="br" data-l="${esc(x.sym)}" data-v="${esc(fmt(x.d, B))}" data-p="${x.c > 0 ? (x.d/x.c*100).toFixed(1) + '% מהעלות' : ''}"><span class="rk">${n+1}</span><span class="sym">${esc(x.sym)}</span><span class="track"><span class="fill div" style="width:${(x.d/max*100).toFixed(1)}%"></span></span><span class="p" dir="ltr">${fmt(x.d, B)}</span></div>`).join('');
