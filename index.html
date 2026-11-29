@@ -1361,8 +1361,6 @@ function render(keepForm){
     ${histPanel()}
 
     ${tablesFor(listUS, openUS, closedUS, salesUS, false, B)}
-    <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מוסיפים נייר בכפתור + שבטבלה. מחירים ליחידה באגורות, כמו אצל הברוקר, ואת המחיר הנוכחי מעדכנים ידנית בעמודת "מחיר נוכחי".</div>
-    ${tablesFor(listIL, openIL, closedIL, salesIL, true, B)}</div>
     <div class="duo">
       ${allocItems.length > 1 ? (() => { const sec = sectorItems(openUS, B); const bySec = allocMode === 'sector' && sec;
         return `<div class="panel"><div class="toolbar"><h2>פיזור התיק${bySec ? ` <span class="info" tabindex="0" data-tip="הסקטור של כל מניה לפי Yahoo Finance. קרן סל מתחלקת לפי ההרכב שלה: למשל QQQ נספרת חלק בטכנולוגיה, חלק בתקשורת וכן הלאה. החלק של אג״ח ומזומן בקרנות מופיע בנפרד. מתעדכן פעם ביום. מניות בשקלים לא נכללות.">i</span>` : ''}</h2>
@@ -1371,6 +1369,8 @@ function render(keepForm){
       ${openUS.length ? divPanel(openUS, salesUS, tot, B) : ''}
     </div>
     ${divTable(openUS, B)}
+    <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מוסיפים נייר בכפתור + שבטבלה. מחירים ליחידה באגורות, כמו אצל הברוקר, ואת המחיר הנוכחי מעדכנים ידנית בעמודת "מחיר נוכחי".</div>
+    ${tablesFor(listIL, openIL, closedIL, salesIL, true, B)}</div>
 
     <div class="grid2">
       <div class="panel">
