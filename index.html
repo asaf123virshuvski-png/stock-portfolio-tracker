@@ -686,18 +686,18 @@ function ilCards(O){
 function grandCards(list, sales){
   if (!list.some(p => p.cur === 'ILS') || !list.some(p => p.cur !== 'ILS')) return '';
   const fx = fxRate(), ils = (v, c) => c === 'ILS' ? v : v * fx;
-  let value = 0, heldCost = 0, net = 0, soldCost = 0, unreal = 0;
+  let value = 0, heldCost = 0, net = 0, unreal = 0;
   for (const p of list){
     if (p.qty > 0){ value += ils(p.value, p.cur); heldCost += ils(p.cost, p.cur); unreal += ils(p.unreal, p.cur); }
-    net += ils(holdNet(p), p.cur);
+    net += ils(holdNet(p), p.cur); // after-tax P&L on what is held + the stock's dividends
   }
-  for (const x of sales){ net += ils(saleNet(x), x.cur); soldCost += ils(x.cost, x.cur); }
-  const invested = heldCost + soldCost, r = invested ? net / invested : null;
+  for (const x of sales) net += ils(x.div || 0, x.cur); // dividends typed against sales; realized profit is left out
+  const r = heldCost ? net / heldCost : null;
   const afterTax = value - Math.max(unreal, 0) * TAX;
   return `
       <div class="card"><div class="lbl">כל התיק: שווי בשקלים</div><div class="val">${fmt(value, 'ILS')}</div><div class="small">עלות ${fmt(heldCost, 'ILS')} · אחרי מס ${fmt(afterTax, 'ILS')}</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="רווח אחרי 25% מס על מה שמוחזק + רווח שמומש אחרי מס + כל הדיבידנדים − עמלות">כל התיק: רווח נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מכל מה שהושקע</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="אותו רווח כולל, בדולרים">כל התיק: רווח נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מכל מה שהושקע</div></div>`;
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="רווח אחרי 25% מס על מה שמוחזק + כל הדיבידנדים, בלי רווח שמומש">כל התיק: תשואה נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מהעלות</div></div>
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="אותה תשואה, בדולרים">כל התיק: תשואה נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מהעלות</div></div>`;
 }
 function ilForm(){
   return `<form class="iladd" id="ilForm" autocomplete="off">
