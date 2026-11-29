@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [symbols.txt, scripts/fetch_prices.py, scripts/fetch_history.py]
+    paths: [symbols.txt, universe.txt, scripts/fetch_prices.py, scripts/fetch_history.py]
 
 permissions:
   contents: write
@@ -25,12 +25,12 @@ jobs:
           python-version: "3.12"
       - run: pip install --quiet "yfinance>=0.2.54"
       - name: Fetch quotes
-        run: python3 scripts/fetch_prices.py symbols.txt prices.json
+        run: python3 scripts/fetch_prices.py symbols.txt prices.json universe.txt
       - name: Weekly price history (refreshed once a day, otherwise kept from the data branch)
         run: |
           curl -sfL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/history.json" -o history.json || true
           fresh=$(python3 -c "import json,sys,datetime as d;h=json.load(open('history.json'));t=d.datetime.fromisoformat(h['updated']);print(int((d.datetime.now(d.timezone.utc)-t).total_seconds()<72000))" 2>/dev/null || echo 0)
-          if [ "$fresh" != "1" ] || [ "${{ github.event_name }}" != "schedule" ]; then python3 scripts/fetch_history.py symbols.txt history.json || true; fi
+          if [ "$fresh" != "1" ] || [ "${{ github.event_name }}" != "schedule" ]; then python3 scripts/fetch_history.py symbols.txt history.json universe.txt || true; fi
       - name: Publish prices.json to the data branch
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
