@@ -7,6 +7,7 @@ like the Yahoo Finance export the portfolio was imported from, so old quantities
 Only US symbols from symbols.txt are included, plus SPY for the S&P 500 comparison.
 Also "div": per-share dividend facts for each symbol (last 12 months, last payment, payments a year,
 next ex-dividend date when Yahoo has one, 5-year growth of the yearly dividend).
+And "sec": the sector of each stock, or for a fund its split by sector (plus its bond and cash share).
 """
 import json, sys, time
 from datetime import datetime, timezone
@@ -60,6 +61,38 @@ def divinfo(symbol):
     return out
 
 
+SECTOR_KEYS = {"technology": "technology", "financial services": "financial_services", "financial": "financial_services",
+               "healthcare": "healthcare", "consumer cyclical": "consumer_cyclical", "consumer defensive": "consumer_defensive",
+               "communication services": "communication_services", "industrials": "industrials", "energy": "energy",
+               "basic materials": "basic_materials", "real estate": "realestate", "utilities": "utilities"}
+
+
+def secinfo(symbol):
+    import yfinance as yf
+    t = yf.Ticker(symbol)
+    info = t.get_info() or {}
+    if info.get("quoteType") in ("ETF", "MUTUALFUND"):
+        fd = t.funds_data
+        w = {k: float(v) for k, v in (fd.sector_weightings or {}).items() if v}
+        ac = {}
+        try:
+            ac = {k: float(v) for k, v in (fd.asset_classes or {}).items() if v}
+        except Exception:
+            pass
+        stock = ac.get("stockPosition")
+        tot = sum(w.values())
+        out = {}
+        if tot > 0:
+            share = stock if stock is not None else 1.0
+            out = {k: round(v / tot * share, 4) for k, v in w.items()}
+        for src, key in (("bondPosition", "bonds"), ("cashPosition", "cash"), ("preferredPosition", "bonds")):
+            if ac.get(src, 0) > 0.005:
+                out[key] = round(out.get(key, 0) + ac[src], 4)
+        return {"w": out} if out else None
+    sec = (info.get("sector") or "").strip().lower()
+    return {"w": {SECTOR_KEYS.get(sec, "other"): 1.0}} if sec else None
+
+
 def main(src, dst):
     with open(src, encoding="utf-8") as f:
         symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""})
@@ -91,6 +124,15 @@ def main(src, dst):
                 out["div"][sym] = info
         except Exception as e:
             print(f"dividends {sym}: {e}", file=sys.stderr)
+        time.sleep(0.3)
+    out["sec"] = {}
+    for sym in symbols:
+        try:
+            info = secinfo(sym)
+            if info:
+                out["sec"][sym] = info
+        except Exception as e:
+            print(f"sector {sym}: {e}", file=sys.stderr)
         time.sleep(0.3)
     try:
         out["fx"] = aligned(weekly("ILS=X"))

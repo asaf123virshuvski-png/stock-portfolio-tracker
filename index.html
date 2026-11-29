@@ -245,9 +245,9 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .bkbanner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7e0;color:#5c4400;border:1px solid #f2d27a;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:14px}
 .bkbanner span{flex:1;min-width:200px}
 .bkbanner .btn.ghost{color:#5c4400;border-color:#c99a1a}
-.segs{display:flex;gap:4px}
-.seg{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
-.seg.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.rchips{display:flex;gap:4px}
+.rchip{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.rchip.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .hleg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:2px 0 6px}
 .hleg i,.htip i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-inline-end:6px}
 .hleg i.dash,.htip i.dash{background:repeating-linear-gradient(90deg,var(--muted) 0 4px,transparent 4px 7px)}
@@ -486,7 +486,7 @@ function compute(){
 const COLORS = ['--c1','--c2','--c3','--c4','--c5','--c6','--c7','--c8'];
 // Allocation: donut of the 7 largest holdings + "other", a legend, and a ranked bar list of every holding.
 // Hovering a slice, legend row or bar highlights the same slice and shows it in the donut centre.
-function donut(all, B){
+function donut(all, B, o = {}){
   const total = all.reduce((a, b) => a + b.v, 0);
   if (!(total > 0)) return '';
   const top = all.length > 8 ? all.slice(0, 7) : all;
@@ -513,10 +513,10 @@ function donut(all, B){
     return `<div class="br" data-k="${k}" data-l="${esc(it.label)}" data-v="${esc(fmt(it.v, B))}" data-p="${pc(it.v)}"><span class="rk">${n+1}</span><span class="sym">${esc(it.label)}</span><span class="track"><span class="fill" style="width:${(it.v/maxV*100).toFixed(1)}%;background:${col(k)}"></span></span><span class="p">${pc(it.v)}</span></div>`; }).join('');
   return `<div class="alloc2">
     <div class="donutbox"><svg viewBox="0 0 220 220" role="img" aria-label="פיזור התיק">${paths}</svg>
-      <div class="dc"><div class="dc-l">${all.length} מניות</div><div class="dc-v">${fmt(total, B)}</div><div class="dc-p">שווי כולל</div></div></div>
+      <div class="dc"><div class="dc-l">${all.length} ${o.unit || 'מניות'}</div><div class="dc-v">${fmt(total, B)}</div><div class="dc-p">שווי כולל</div></div></div>
     <div class="legend2">${legend}</div>
   </div>
-  <details class="allbars"><summary>כל המניות לפי גודל</summary><div class="bars">${bars}</div></details>`;
+  <details class="allbars"><summary>${o.barsLabel || 'כל המניות לפי גודל'}</summary><div class="bars">${bars}</div></details>`;
 }
 // Dividend summary built from the per-stock running totals plus dividends typed on sales.
 function divPanel(open, sales, tot, B){
@@ -806,9 +806,9 @@ function histPanel(){
   pts.forEach((p, i) => { const yr = p.d.slice(0, 4); if (yr !== lastY && i > 0 && !p.now){ years += `<text x="${x(i).toFixed(1)}" y="${H - 6}" class="ht" text-anchor="middle">${yr}</text>`; } lastY = yr; });
   const e = pts[pts.length - 1], f = pts[0];
   const diff = e.s != null ? e.v - e.s : null;
-  const rangeBtn = (k, t) => `<button type="button" class="seg${histRange === k ? ' on' : ''}" data-hrange="${k}">${t}</button>`;
+  const rangeBtn = (k, t) => `<button type="button" class="rchip${histRange === k ? ' on' : ''}" data-hrange="${k}">${t}</button>`;
   return `<div class="panel hist"><div class="toolbar"><h2>התיק לאורך זמן <span class="info" tabindex="0" data-tip="שווי המניות בדולרים בסוף כל שבוע, לפי הכמויות שהחזקת אז ומחירי הסגירה של אותו שבוע. הקו הכתום מראה מה היה קורה אם כל קנייה הייתה נקנית במקום זה ב-S&P 500 (קרן SPY) באותו יום ובאותו סכום, וכל מכירה הייתה מוכרת SPY באותו סכום. דיבידנדים לא נכללים בשני הקווים. מניות בשקלים לא נכללות.">i</span></h2>
-      <div class="segs">${rangeBtn('1y', 'שנה')}${rangeBtn('3y', '3 שנים')}${rangeBtn('all', 'הכול')}</div></div>
+      <div class="rchips">${rangeBtn('1y', 'שנה')}${rangeBtn('3y', '3 שנים')}${rangeBtn('all', 'הכול')}</div></div>
     <div class="hleg"><span><i style="background:var(--c1)"></i>שווי התיק</span><span><i style="background:var(--c2)"></i>אותו כסף ב-S&P 500</span><span><i class="dash"></i>כמה שילמת (עלות)</span></div>
     <div class="hwrap"><svg viewBox="0 0 ${W} ${H}" class="hchart" role="img" aria-label="שווי התיק לאורך זמן מול S&P 500">
       ${grid}${years}
@@ -933,6 +933,27 @@ function divTable(open, B){
     <div class="tablewrap"><table class="sticky1"><thead><tr><th>מניה</th><th>תשואת דיבידנד</th><th>דיבידנד שנתי למניה</th><th>תדירות</th><th>אקס דיבידנד הבא</th><th>צמיחה 5 שנים</th><th>תשואה על העלות</th><th>צפי שנתי נטו</th><th>התקבל עד היום</th></tr></thead>
     <tbody>${body}</tbody></table></div>
     ${none ? `<div class="hint">${none} מניות בתיק לא משלמות דיבידנד.</div>` : ''}</div>`;
+}
+
+// ---- allocation by sector (history.json "sec": a stock's sector, or a fund's split by sector) ----
+let allocMode = 'stock';
+try { allocMode = localStorage.getItem('portfolio-tracker-alloc') || 'stock'; } catch(e){}
+const SECTOR_HE = {technology: 'טכנולוגיה', financial_services: 'פיננסים', healthcare: 'בריאות', consumer_cyclical: 'צריכה מחזורית',
+  consumer_defensive: 'צריכה בסיסית', communication_services: 'תקשורת', industrials: 'תעשייה', energy: 'אנרגיה',
+  basic_materials: 'חומרי גלם', realestate: 'נדל״ן', utilities: 'תשתיות', bonds: 'אג״ח', cash: 'מזומן', other: 'אחר'};
+function sectorItems(open, B){
+  if (!HIST || !HIST.sec) return null;
+  const m = {};
+  for (const p of open){
+    const v = toBase(p.value, p.cur); if (!(v > 0)) continue;
+    const w = (HIST.sec[ySym(p.sym)] || {}).w;
+    if (!w){ m['לא ידוע'] = (m['לא ידוע'] || 0) + v; continue; }
+    let used = 0;
+    for (const [k, f] of Object.entries(w)){ const lbl = SECTOR_HE[k] || 'אחר'; m[lbl] = (m[lbl] || 0) + v * f; used += f; }
+    if (used < 0.995) m['אחר'] = (m['אחר'] || 0) + v * (1 - used);
+  }
+  const items = Object.entries(m).map(([label, v]) => ({label, v, other: label === 'אחר' || label === 'לא ידוע'})).filter(x => x.v > 0.5).sort((a, b) => b.v - a.v);
+  return items.length > 1 ? items : null;
 }
 
 // How each summary number is calculated: an (i) next to the label shows it on hover or tap.
@@ -1261,7 +1282,10 @@ function render(keepForm){
     <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מוסיפים נייר בכפתור + שבטבלה. מחירים ליחידה באגורות, כמו אצל הברוקר, ואת המחיר הנוכחי מעדכנים ידנית בעמודת "מחיר נוכחי".</div>
     ${tablesFor(listIL, openIL, closedIL, salesIL, true, B)}</div>
     <div class="duo">
-      ${allocItems.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocItems, B)}</div>` : ''}
+      ${allocItems.length > 1 ? (() => { const sec = sectorItems(openUS, B); const bySec = allocMode === 'sector' && sec;
+        return `<div class="panel"><div class="toolbar"><h2>פיזור התיק${bySec ? ` <span class="info" tabindex="0" data-tip="הסקטור של כל מניה לפי Yahoo Finance. קרן סל מתחלקת לפי ההרכב שלה: למשל QQQ נספרת חלק בטכנולוגיה, חלק בתקשורת וכן הלאה. החלק של אג״ח ומזומן בקרנות מופיע בנפרד. מתעדכן פעם ביום. מניות בשקלים לא נכללות.">i</span>` : ''}</h2>
+          ${sec ? `<div class="rchips"><button type="button" class="rchip${bySec ? '' : ' on'}" data-alloc="stock">לפי מניה</button><button type="button" class="rchip${bySec ? ' on' : ''}" data-alloc="sector">לפי סקטור</button></div>` : ''}</div>
+          ${bySec ? donut(sec, B, {unit: 'סקטורים', barsLabel: 'כל הסקטורים לפי גודל'}) : donut(allocItems, B)}</div>`; })() : ''}
       ${openUS.length ? divPanel(openUS, salesUS, tot, B) : ''}
     </div>
     ${divTable(openUS, B)}
@@ -1519,6 +1543,7 @@ app.addEventListener('click', e => {
   if (t.id === 'dlBackup' || t.id === 'dlBackup2'){ downloadBackup(); return; }
   if (t.id === 'bkSnooze'){ try { localStorage.setItem(LS_SNOOZE, String(Date.now())); } catch(e){} render(true); return; }
   if (t.id === 'exportCsv'){ exportCsv(); return; }
+  if (t.dataset.alloc){ allocMode = t.dataset.alloc; try { localStorage.setItem('portfolio-tracker-alloc', allocMode); } catch(e){} const b = app.querySelector('.alloc2 .dc'); if (b) delete b.dataset.def; render(true); return; }
   if (t.dataset.hrange){ histRange = t.dataset.hrange; render(true); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
   if (t.id === 'refreshBtn'){ refreshQuotes(); return; }
