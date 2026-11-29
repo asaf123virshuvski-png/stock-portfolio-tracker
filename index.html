@@ -292,6 +292,12 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .dr .track .fill{display:block;height:100%;border-radius:4px;background:var(--c3)}
 .dr .p{text-align:left;font-variant-numeric:tabular-nums}
 .dr .yl{font-size:11.5px;padding:1px 6px}
+.welcome{border:1px dashed var(--accent);background:var(--accent-soft)}
+.welcome p{margin:6px 0 12px;font-size:14px}
+.welcome ol{margin:0 0 12px;padding-inline-start:20px;font-size:13.5px;color:var(--muted)}
+.bankbtn{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.bankres{margin-top:10px;font-size:13.5px}
+.bankres ul{margin:6px 0 0;padding-inline-start:18px;color:var(--muted);font-size:13px}
 .exsoon{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;background:var(--bg);border-radius:10px;padding:8px 12px;margin-bottom:10px}
 .exsoon span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 8px;direction:ltr}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -423,7 +429,7 @@ async function refreshQuotes(){
   loadHistory();
   safeRender();
 }
-const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && (S.stocks[s].cur !== 'ILS' || S.stocks[s].yahoo) && !Q[ySym(s)]).map(ySym))] : [];
+const missingSyms = () => dataSyms ? [...new Set(Object.keys(S.stocks).filter(s => !(S.stocks[s].manual) && !S.stocks[s].bank && (S.stocks[s].cur !== 'ILS' || S.stocks[s].yahoo) && !Q[ySym(s)]).map(ySym))] : [];
 const fxRate = () => (S.fxAuto && liveFx) ? liveFx : (Number(S.fx) || 1);
 function priceOf(sym){
   const st = S.stocks[sym] || {}; const q = Q[ySym(sym)];
@@ -1315,6 +1321,7 @@ function render(keepForm){
         </details>
       </div>
     </header>
+    ${bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
 
     ${backupBanner()}
     <div class="cards">
@@ -1395,6 +1402,12 @@ function render(keepForm){
             <div class="sync-row"><input id="syncToken" type="password" placeholder="ghp_..." autocomplete="off"><button class="btn ghost" id="syncOn" type="button">חבר</button></div>
           `}
           <div class="msg" id="smsg"></div>
+        </details>
+        <details style="margin-top:16px">
+          <summary>ייבוא מקובץ הבנק</summary>
+          <p class="hint">קובץ האקסל "התיק שלי" שמייצאים מאתר הבנק. ייבוא חוזר מעדכן כמויות ומחירים ומוסיף ניירות חדשים, בלי למחוק מה שהזנת ידנית (תאריכים, מכירות, דיבידנדים). הקובץ נקרא רק בדפדפן הזה ולא נשלח לשום מקום.</p>
+          ${bankBtn('bankFile2')}
+          <div class="bankres" id="bankres2"></div>
         </details>
         <details style="margin-top:16px">
           <summary>גיבוי ושחזור</summary>
@@ -1594,6 +1607,7 @@ app.addEventListener('click', e => {
   }
   if (t.id === 'dlBackup' || t.id === 'dlBackup2'){ downloadBackup(); return; }
   if (t.id === 'bkSnooze'){ try { localStorage.setItem(LS_SNOOZE, String(Date.now())); } catch(e){} render(true); return; }
+  if (t.id === 'bankClose'){ bankResult = null; render(true); return; }
   if (t.id === 'exportCsv'){ exportCsv(); return; }
   if (t.dataset.alloc){ allocMode = t.dataset.alloc; secOpen = null; try { localStorage.setItem('portfolio-tracker-alloc', allocMode); } catch(e){} const b = app.querySelector('.alloc2 .dc'); if (b) delete b.dataset.def; render(true); return; }
   const sr = t.closest && (t.closest('.lg[data-sec]') || (t.closest('.sl[data-k]') && app.querySelector(`.lg[data-sec][data-k="${t.closest('.sl[data-k]').dataset.k}"]`)));
@@ -1714,6 +1728,105 @@ app.addEventListener('pointerout', e => {
   const t = e.target.closest && e.target.closest('.sl[data-k], .lg[data-k], .alloc2 ~ .allbars .br[data-k]');
   if (t && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-k]'))) allocHover(null);
 });
+// ---- import from a bank's "התיק שלי" Excel export (read in this browser only) ----
+const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const XLSX_SRI = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
+let bankResult = null;
+const bankBtn = id => `<label class="btn bankbtn">ייבוא מקובץ הבנק (Excel)<input type="file" id="${id}" accept=".xlsx,.xls,.csv" hidden></label>`;
+function welcomePanel(){
+  return `<div class="panel welcome"><h2>ברוך הבא</h2>
+    <p>אפשר להתחיל בשתי דרכים: להזין קניות בטופס "פעולה חדשה" למטה, או לטעון את קובץ האחזקות מהבנק וכל התיק ייבנה לבד.</p>
+    <ol><li>באתר הבנק, בעמוד "התיק שלי", מייצאים לאקסל.</li><li>לוחצים על הכפתור ובוחרים את הקובץ.</li></ol>
+    ${bankBtn('bankFile')}
+    <div class="hint" style="margin-top:8px">הקובץ נקרא רק בדפדפן שלך ולא נשלח לשום מקום. הנתונים נשמרים במכשיר הזה בלבד.</div>
+    <div class="bankres" id="bankres"></div></div>`;
+}
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = XLSX_URL; sc.integrity = XLSX_SRI; sc.crossOrigin = 'anonymous';
+    sc.onload = () => window.XLSX ? ok(window.XLSX) : bad(); sc.onerror = bad; document.head.appendChild(sc); });
+}
+// rows: arrays of cell values. Finds the header row by its column names and returns one object per holding.
+function parseBankRows(rows){
+  const norm = v => String(v ?? '').replace(/["'״׳]/g, '').replace(/\s+/g, ' ').trim();
+  const hi = rows.findIndex(r => r.some(c => norm(c) === 'שם נייר') && r.some(c => norm(c) === 'כמות'));
+  if (hi < 0) return null;
+  const H = rows[hi].map(norm), col = (...names) => H.findIndex(h => names.includes(h));
+  const c = {name: col('שם נייר'), sym: col('מספר נייר/סימבול', 'מספר נייר', 'סימבול'), qty: col('כמות'), last: col('שער אחרון'),
+    buy: col('שער קניה משוקלל', 'שער קנייה משוקלל'), fx: col('שער שערוך לשקלים'), ex: col('בורסה'), val: col('שווי במטבע הנסחר')};
+  if (c.sym < 0 || c.qty < 0 || c.last < 0 || c.buy < 0) return null;
+  const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[,\s₪$%]/g, '')); return isFinite(n) ? n : null; };
+  const out = [];
+  for (const r of rows.slice(hi + 1)){
+    const name = String(r[c.name] ?? '').trim(), sym = String(r[c.sym] ?? '').trim();
+    if (!sym || /סה.?כ/.test(name)) continue;
+    const qty = num(r[c.qty]), last = num(r[c.last]), buy = num(r[c.buy]), fx = c.fx >= 0 ? num(r[c.fx]) : null;
+    if (!(qty > 0) || last == null) continue;
+    const tase = /^\d+$/.test(sym) || (c.ex >= 0 && /ת.?א/.test(String(r[c.ex] ?? '')));
+    if (!tase) out.push({sym: sym.toUpperCase(), name, cur: 'USD', qty, price: last, buy: buy ?? last});
+    else { // Tel Aviv: prices are in agorot; a fund quoted in dollar cents is converted to shekels at the file's rate
+      const k = fx > 0 ? fx / 100 : 1 / 100;
+      out.push({sym, name, cur: 'ILS', qty, price: last * k, buy: (buy ?? last) * k, usdFund: fx > 0});
+    }
+  }
+  return out;
+}
+// Adds new holdings; for existing ones only fixes the quantity (a buy or sell for the difference) and updates shekel prices.
+function importBank(items){
+  try { localStorage.setItem(LS_PREV, JSON.stringify(S)); } catch(e){}
+  const pos = compute().pos, date = today(); let id = Date.now();
+  const res = {added: [], changed: [], same: 0, notInFile: []};
+  for (const it of items){
+    const st = S.stocks[it.sym], p = pos[it.sym], held = p ? p.qty : 0;
+    if (!st){
+      S.stocks[it.sym] = it.cur === 'ILS' ? {name: it.name, cur: 'ILS', price: it.price, priceDate: date, manual: true, bank: date}
+                                          : {name: it.name, cur: 'USD', price: it.price, priceDate: date, bank: date};
+    } else if (st.cur === 'ILS' && st.manual){ st.price = it.price; st.priceDate = date; }
+    else if (st.bank){ st.price = it.price; st.priceDate = date; }
+    const diff = +(it.qty - held).toFixed(6);
+    if (Math.abs(diff) < 1e-6){ res.same++; continue; }
+    if (diff > 0){
+      // price the added units so the average matches the bank's weighted buy price
+      const curCost = p && held > 0 ? p.cost : 0, want = it.qty * it.buy;
+      const price = want - curCost > 0 ? (want - curCost) / diff : it.buy;
+      S.tx.push({id: id++, type: 'buy', sym: it.sym, date, qty: diff, price: +price.toFixed(6), fee: 0, note: 'ייבוא מהבנק'});
+      (st ? res.changed : res.added).push(it.sym);
+    } else {
+      S.tx.push({id: id++, type: 'sell', sym: it.sym, date, qty: -diff, price: it.price, fee: 0, note: 'ייבוא מהבנק: הכמות ירדה'});
+      res.changed.push(it.sym);
+    }
+  }
+  const inFile = new Set(items.map(x => x.sym));
+  for (const [sym, p] of Object.entries(pos)) if (p.qty > 0 && !inFile.has(sym)) res.notInFile.push(sym);
+  return res;
+}
+function bankResultHtml(r){
+  const list = a => a.slice(0, 12).join(', ') + (a.length > 12 ? ` ועוד ${a.length - 12}` : '');
+  return `<b>הייבוא הושלם.</b><ul>
+    ${r.added.length ? `<li>נוספו ${r.added.length} ניירות.</li>` : ''}
+    ${r.changed.length ? `<li>עודכנה כמות ב-${r.changed.length}: ${esc(list(r.changed))}.</li>` : ''}
+    ${r.same ? `<li>${r.same} ניירות היו כבר מעודכנים.</li>` : ''}
+    ${r.notInFile.length ? `<li>לא בקובץ ולכן לא נגעתי בהם: ${esc(list(r.notInFile))}.</li>` : ''}
+    <li>תאריך הקנייה נרשם כהיום, כי הקובץ לא כולל תאריכים. אפשר לתקן בטבלאות, וגם להוסיף מכירות ודיבידנדים.</li></ul>`;
+}
+async function onBankFile(input){
+  const f = input.files && input.files[0]; if (!f) return;
+  const out = app.querySelector('#' + (input.id === 'bankFile2' ? 'bankres2' : 'bankres'));
+  const say = h => { if (out) out.innerHTML = h; };
+  say('קורא את הקובץ…');
+  try {
+    const X = await loadXlsx();
+    const wb = X.read(await f.arrayBuffer(), {type: 'array'});
+    let items = null;
+    for (const n of wb.SheetNames){ items = parseBankRows(X.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null})); if (items && items.length) break; }
+    if (!items || !items.length){ say('<span style="color:var(--warn)">לא מצאתי בקובץ טבלת אחזקות. צריך את קובץ "התיק שלי" מאתר הבנק, עם העמודות שם נייר, מספר נייר/סימבול, כמות, שער אחרון ושער קניה משוקלל.</span>'); return; }
+    bankResult = importBank(items);
+    render(true); save(); refreshQuotes();
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  } catch(e){ say('<span style="color:var(--warn)">לא הצלחתי לקרוא את הקובץ. ודא שזה קובץ אקסל ושיש חיבור לאינטרנט.</span>'); }
+  input.value = '';
+}
+app.addEventListener('change', e => { if (e.target.id === 'bankFile' || e.target.id === 'bankFile2') onBankFile(e.target); });
 function hasPrev(){ try { const d = JSON.parse(localStorage.getItem(LS_PREV) || 'null'); return !!(d && d.tx && d.tx.length); } catch(e){ return false; } }
 function restoreData(d){
   if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
