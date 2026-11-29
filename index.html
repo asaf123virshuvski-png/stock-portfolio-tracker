@@ -264,6 +264,10 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .hsum > div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .hsum .lbl{font-size:12.5px;color:var(--muted)}
 .hsum .v{font-size:19px;font-weight:600;direction:ltr;text-align:right}
+.divtable .toolbar .nm{font-size:13px;color:var(--muted)}
+.divtable .toolbar .nm b{color:var(--ink);direction:ltr;unicode-bidi:isolate}
+.exsoon{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;background:var(--bg);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+.exsoon span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 8px;direction:ltr}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .plusbtn[aria-expanded="true"]{transform:rotate(45deg)}
 .iladd{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;align-items:end}
@@ -530,6 +534,14 @@ function divPanel(open, sales, tot, B){
     byAmt.length ? tile('הכי הרבה דיבידנדים', esc(byAmt[0].sym), L(fmt(byAmt[0].d, B)) + ' · ' + (byAmt[0].d/total*100).toFixed(0) + '% מהסך') : '',
     byYoc.length ? tile('החזר הכי גבוה מההשקעה', esc(byYoc[0].sym), L((byYoc[0].d/byYoc[0].c*100).toFixed(1) + '%') + ' מהעלות חזר') : '',
     tile('מניות משלמות', `${held.length}<small>/${open.length}</small>`, 'מהמניות בתיק'),
+    ...(() => {
+      if (!HIST || !HIST.div) return [];
+      const f = divForecast(open), g = f.reduce((a, x) => a + toBase(x.gross, x.p.cur), 0);
+      const val = open.reduce((a, p) => a + toBase(p.value, p.cur), 0);
+      if (!(g > 0)) return [];
+      return [tile('צפי שנתי נטו', L(fmt(g * (1 - DIV_TAX), B)), L(fmt(g * (1 - DIV_TAX) / 12, B)) + ' בממוצע לחודש'),
+              tile('תשואת דיבידנד של התיק', L((val ? g / val * 100 : 0).toFixed(2) + '%'), 'ברוטו, מהשווי היום')];
+    })(),
   ].join('');
   const max = byAmt.length ? byAmt[0].d : 1;
   const bars = byAmt.slice(0, 8).map((x, n) => `<div class="br" data-l="${esc(x.sym)}" data-v="${esc(fmt(x.d, B))}" data-p="${x.c > 0 ? (x.d/x.c*100).toFixed(1) + '% מהעלות' : ''}"><span class="rk">${n+1}</span><span class="sym">${esc(x.sym)}</span><span class="track"><span class="fill div" style="width:${(x.d/max*100).toFixed(1)}%"></span></span><span class="p" dir="ltr">${fmt(x.d, B)}</span></div>`).join('');
@@ -880,6 +892,49 @@ function exportCsv(){
   downloadFile(`portfolio-${today()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
 
+
+// ---- dividend details per stock, from Yahoo dividend history (history.json "div", refreshed daily) ----
+const DIV_TAX = 0.25; // US dividends: 25% withheld at source for Israeli residents
+const divInfo = sym => (HIST && HIST.div && HIST.div[ySym(sym)]) || null;
+const freqTxt = n => n >= 11 ? 'חודשי' : n >= 4 ? 'רבעוני' : n >= 2 ? 'חצי שנתי' : n === 1 ? 'שנתי' : '—';
+// expected yearly dividend per share: last payment × payments a year (follows raises faster than the last-12-months sum)
+const divRate = d => d ? (d.n > 0 ? Math.max(d.last * d.n, 0) : 0) : 0;
+function divForecast(open){
+  return open.map(p => {
+    const d = divInfo(p.sym), rate = divRate(d);
+    return {p, d, rate, gross: rate * p.qty, yld: p.price ? rate / p.price : null, yoc: p.avg ? rate / p.avg : null};
+  });
+}
+function divTable(open, B){
+  if (!HIST || !HIST.div) return '';
+  const rows = divForecast(open).filter(x => x.rate > 0).sort((a, b) => b.gross - a.gross);
+  if (!rows.length) return '';
+  const none = open.length - rows.length;
+  const T = (v, c) => toBase(v, c);
+  const totGross = rows.reduce((a, x) => a + T(x.gross, x.p.cur), 0);
+  const nextEx = x => { if (x.d.ex) return {d: x.d.ex, est: false}; if (!x.d.lastDate || !x.d.n) return null;
+    let t = Date.parse(x.d.lastDate); const step = 365 / x.d.n * 864e5; while (t < Date.now() - 864e5) t += step; return {d: new Date(t).toISOString().slice(0, 10), est: true}; };
+  const soon = rows.map(x => ({x, e: nextEx(x)})).filter(o => o.e && Date.parse(o.e.d) - Date.now() < 31 * 864e5).sort((a, b) => a.e.d.localeCompare(b.e.d));
+  const body = rows.map(x => {
+    const e = nextEx(x);
+    return `<tr><td><div class="sym">${esc(x.p.sym)}</div><div class="nm">${esc(x.p.name)}</div></td>
+      <td class="num"><b>${x.yld != null ? (x.yld * 100).toFixed(2) + '%' : '—'}</b></td>
+      <td class="num">${fmt(x.rate, x.p.cur)}</td>
+      <td>${freqTxt(x.d.n)}</td>
+      <td class="num">${e ? esc(dmy(e.d)) + (e.est ? '<div class="nm">משוער</div>' : '') : '—'}</td>
+      <td class="num ${cls(x.d.g5)}">${x.d.g5 != null ? pct(x.d.g5) + '<div class="nm">בשנה</div>' : '—'}</td>
+      <td class="num">${x.yoc != null ? (x.yoc * 100).toFixed(2) + '%' : '—'}</td>
+      <td class="num">${fmt(T(x.gross * (1 - DIV_TAX), x.p.cur), B)}<div class="nm">${fmt(T(x.gross * (1 - DIV_TAX), x.p.cur) / 12, B)} לחודש</div></td>
+      <td class="num">${x.p.div ? fmt(T(x.p.div, x.p.cur), B) : '—'}</td></tr>`;
+  }).join('');
+  return `<div class="panel divtable"><div class="toolbar"><h2>דיבידנד לפי מניה <span class="info" tabindex="0" data-tip="הנתונים מ-Yahoo Finance ומתעדכנים פעם ביום. דיבידנד שנתי למניה: התשלום האחרון כפול מספר התשלומים בשנה. תשואה: הדיבידנד השנתי חלקי המחיר היום. תשואה על העלות: חלקי מחיר הקנייה הממוצע שלך. צפי שנתי נטו: כמות × דיבידנד שנתי, פחות 25% מס שמנוכה במקור. תאריך אקס: מי שמחזיק את המניה לפני התאריך הזה מקבל את התשלום הבא. 'משוער' לפי התשלום האחרון והתדירות.">i</span></h2>
+      <div class="nm">צפי שנתי נטו לכל התיק: <b>${fmt(totGross * (1 - DIV_TAX), B)}</b> · ${fmt(totGross * (1 - DIV_TAX) / 12, B)} בממוצע לחודש</div></div>
+    ${soon.length ? `<div class="exsoon"><b>אקס דיבידנד בחודש הקרוב:</b> ${soon.map(o => `<span>${esc(o.x.p.sym)} ${esc(dmy(o.e.d).slice(0, 5))}${o.e.est ? '*' : ''}</span>`).join('')}${soon.some(o => o.e.est) ? '<small>* משוער</small>' : ''}</div>` : ''}
+    <div class="tablewrap"><table class="sticky1"><thead><tr><th>מניה</th><th>תשואת דיבידנד</th><th>דיבידנד שנתי למניה</th><th>תדירות</th><th>אקס דיבידנד הבא</th><th>צמיחה 5 שנים</th><th>תשואה על העלות</th><th>צפי שנתי נטו</th><th>התקבל עד היום</th></tr></thead>
+    <tbody>${body}</tbody></table></div>
+    ${none ? `<div class="hint">${none} מניות בתיק לא משלמות דיבידנד.</div>` : ''}</div>`;
+}
+
 // How each summary number is calculated: an (i) next to the label shows it on hover or tap.
 const INFO = {
   'שווי התיק': 'כמות כפול המחיר העדכני, לכל המניות בדולרים שבידיך. מתחת: כמה שילמת עליהן כולל עמלות קנייה. לא כולל מניות בשקלים.',
@@ -904,6 +959,10 @@ const INFO = {
   'אחוז הצלחה במכירות': 'מבין המניות שמכרת, באיזה אחוז מהן סך המכירות יצא ברווח.',
   'סה"כ התקבל': 'כל הדיבידנדים שהזנת: של מניות שמוחזקות ושל מכירות.',
   'תשואה על ההשקעה': 'הדיבידנדים של המניות שמוחזקות, מתוך מה ששילמת עליהן.',
+  'צפי שנתי נטו': 'כמה דיבידנדים צפויים להיכנס בשנה הקרובה מהמניות שמוחזקות: כמות × הדיבידנד השנתי האחרון של כל מניה, פחות 25% מס שמנוכה במקור.',
+  'תשואת דיבידנד של התיק': 'סך הדיבידנד השנתי הצפוי (לפני מס), חלקי שווי המניות היום.',
+  'החזר הכי גבוה מההשקעה': 'המניה שהדיבידנדים שהתקבלו ממנה הם החלק הגדול ביותר מהעלות שלה.',
+  'מניות משלמות': 'כמה מהמניות שמוחזקות כבר הכניסו לך דיבידנד, מתוך כל המניות בתיק.',
   'הכי הרבה דיבידנדים': 'המניה שהכניסה הכי הרבה דיבידנדים, ואיזה חלק זה מכל הדיבידנדים.',
 };
 function addInfoIcons(){
@@ -1205,6 +1264,7 @@ function render(keepForm){
       ${allocItems.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocItems, B)}</div>` : ''}
       ${openUS.length ? divPanel(openUS, salesUS, tot, B) : ''}
     </div>
+    ${divTable(openUS, B)}
 
     <div class="grid2">
       <div class="panel">
