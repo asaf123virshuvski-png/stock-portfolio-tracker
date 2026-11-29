@@ -72,7 +72,41 @@ def quote(symbol):
     return chart(symbol)
 
 
-def main(src, dst):
+def read_symbols(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {w.upper() for ln in f for w in ln.split("#")[0].split()}
+    except FileNotFoundError:
+        return set()
+
+
+def batch_quotes(symbols):
+    """Last price and previous close for many symbols in one yfinance call (no names; used for universe.txt)."""
+    import yfinance as yf
+    out = {}
+    for i in range(0, len(symbols), 200):
+        chunk = symbols[i:i + 200]
+        data = yf.download(chunk, period="5d", interval="1d", group_by="ticker", auto_adjust=False, threads=True, progress=False)
+        for sym in chunk:
+            try:
+                try:
+                    closes = data[sym]["Close"]
+                except KeyError:
+                    closes = data["Close"]
+                if hasattr(closes, "columns"):  # single-ticker frames can still carry a ticker level
+                    closes = closes.iloc[:, 0]
+                closes = closes.dropna()
+                if not len(closes):
+                    continue
+                price = float(closes.iloc[-1])
+                prev = float(closes.iloc[-2]) if len(closes) >= 2 else None
+                out[sym] = {"price": price, "prev": prev, "cur": "USD", "name": "", "t": int(closes.index[-1].timestamp() * 1000), "u": 1}
+            except Exception:
+                pass
+    return out
+
+
+def main(src, dst, universe=None):
     with open(src, encoding="utf-8") as f:
         symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""} | {"SPY"})  # SPY: S&P 500 comparison
     quotes, failed = {}, []
@@ -83,6 +117,15 @@ def main(src, dst):
             failed.append(s)
             print(f"failed {s}: {e}", file=sys.stderr)
         time.sleep(0.3)
+    # everyone else's symbols (universe.txt): one batch, never replacing a symbol from symbols.txt
+    extra = sorted(read_symbols(universe) - set(symbols)) if universe else []
+    if extra:
+        try:
+            got = batch_quotes(extra)
+            quotes.update({k: v for k, v in got.items() if k not in quotes})
+            print(f"universe: {len(got)}/{len(extra)} quotes")
+        except Exception as e:
+            print(f"universe failed: {e}", file=sys.stderr)
     fx = None
     try:
         fx = quote("ILS=X")["price"]
@@ -97,4 +140,4 @@ def main(src, dst):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

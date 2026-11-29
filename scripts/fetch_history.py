@@ -93,10 +93,16 @@ def secinfo(symbol):
     return {"w": {SECTOR_KEYS.get(sec, "other"): 1.0}} if sec else None
 
 
-def main(src, dst):
+def main(src, dst, universe=None):
     with open(src, encoding="utf-8") as f:
         symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""})
     symbols = [s for s in symbols if not s.endswith(".TA")]
+    old = {}
+    try:  # the previous history.json (downloaded to dst by the workflow): sectors are kept, they rarely change
+        with open(dst, encoding="utf-8") as f:
+            old = json.load(f)
+    except Exception:
+        pass
     spy = weekly("SPY")
     dates = spy.index
     out = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -134,6 +140,35 @@ def main(src, dst):
         except Exception as e:
             print(f"sector {sym}: {e}", file=sys.stderr)
         time.sleep(0.3)
+    # universe.txt: dividends daily, sectors only for symbols that don't have one yet (at most 150 a run)
+    extra = []
+    if universe:
+        try:
+            with open(universe, encoding="utf-8") as f:
+                extra = sorted({w.upper() for ln in f for w in ln.split("#")[0].split()} - set(symbols) - {"SPY"})
+        except FileNotFoundError:
+            pass
+    old_div, old_sec, new_sec = old.get("div") or {}, old.get("sec") or {}, 0
+    for sym in extra:
+        try:
+            info = divinfo(sym)
+            if info:
+                out["div"][sym] = info
+        except Exception as e:
+            if sym in old_div:
+                out["div"][sym] = old_div[sym]
+            print(f"dividends {sym}: {e}", file=sys.stderr)
+        if sym in old_sec:
+            out["sec"][sym] = old_sec[sym]
+        elif new_sec < 150:
+            new_sec += 1
+            try:
+                info = secinfo(sym)
+                if info:
+                    out["sec"][sym] = info
+            except Exception as e:
+                print(f"sector {sym}: {e}", file=sys.stderr)
+        time.sleep(0.15)
     try:
         out["fx"] = aligned(weekly("ILS=X"))
     except Exception as e:
@@ -144,4 +179,4 @@ def main(src, dst):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

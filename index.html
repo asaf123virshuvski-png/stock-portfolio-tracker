@@ -298,6 +298,9 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .welcome ol{margin:0 0 12px;padding-inline-start:20px;font-size:13.5px;color:var(--muted)}
 .bankbtn{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .bankres{margin-top:10px;font-size:13.5px}
+.bmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 14px;margin:10px 0 14px}
+.bmgrid label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:3px}
+.bmgrid select{width:100%}
 .bankres ul{margin:6px 0 0;padding-inline-start:18px;color:var(--muted);font-size:13px}
 .pcol{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-inline-end:6px;padding:0;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;vertical-align:-4px;transition:transform .15s}
 .pcol:hover{color:var(--ink);border-color:var(--muted)}
@@ -1391,7 +1394,7 @@ function render(keepForm){
         </details>
       </div>
     </header>
-    ${bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
+    ${bankMap ? bankMapPanel() : bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
 
     ${backupBanner()}
     <div class="cards">
@@ -1475,8 +1478,8 @@ function render(keepForm){
         </details>
         <details style="margin-top:16px">
           <summary>ייבוא מקובץ הבנק</summary>
-          <p class="hint">קובץ האקסל "התיק שלי" שמייצאים מאתר הבנק. ייבוא חוזר מעדכן כמויות ומחירים ומוסיף ניירות חדשים, בלי למחוק מה שהזנת ידנית (תאריכים, מכירות, דיבידנדים). הקובץ נקרא רק בדפדפן הזה ולא נשלח לשום מקום.</p>
-          ${bankBtn('bankFile2')}
+          <p class="hint">קובץ אחזקות מהבנק או מהברוקר (אקסל או CSV). "התיק שלי" של דיסקונט מזוהה אוטומטית, ובקובץ אחר בוחרים את העמודות. ייבוא חוזר מעדכן כמויות ומחירים ומוסיף ניירות חדשים, בלי למחוק מה שהזנת ידנית (תאריכים, מכירות, דיבידנדים). הקובץ נקרא רק בדפדפן הזה ולא נשלח לשום מקום.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${bankBtn('bankFile2')}<button type="button" class="btn ghost" id="bankTpl2">הורד תבנית</button></div>
           <div class="bankres" id="bankres2"></div>
         </details>
         <details style="margin-top:16px">
@@ -1679,6 +1682,9 @@ app.addEventListener('click', e => {
   if (t.id === 'dlBackup' || t.id === 'dlBackup2'){ downloadBackup(); return; }
   if (t.id === 'bkSnooze'){ try { localStorage.setItem(LS_SNOOZE, String(Date.now())); } catch(e){} render(true); return; }
   if (t.id === 'bankClose'){ bankResult = null; render(true); return; }
+  if (t.id === 'bmCancel'){ bankMap = null; render(true); return; }
+  if (t.id === 'bmGo' && bankMap){ finishImport(rowsToItems(bankMap.rows, bankMap)); return; }
+  if (t.id === 'bankTpl' || t.id === 'bankTpl2'){ bankTemplate(); return; }
   if (t.id === 'exportCsv'){ exportCsv(); return; }
   if (t.dataset.alloc){ allocMode = t.dataset.alloc; secOpen = null; try { localStorage.setItem('portfolio-tracker-alloc', allocMode); } catch(e){} const b = app.querySelector('.alloc2 .dc'); if (b) delete b.dataset.def; render(true); return; }
   const sr = t.closest && (t.closest('.lg[data-sec]') || (t.closest('.sl[data-k]') && app.querySelector(`.lg[data-sec][data-k="${t.closest('.sl[data-k]').dataset.k}"]`)));
@@ -1806,9 +1812,9 @@ let bankResult = null;
 const bankBtn = id => `<label class="btn bankbtn">ייבוא מקובץ הבנק (Excel)<input type="file" id="${id}" accept=".xlsx,.xls,.csv" hidden></label>`;
 function welcomePanel(){
   return `<div class="panel welcome"><h2>ברוך הבא</h2>
-    <p>אפשר להתחיל בשתי דרכים: להזין קניות בטופס "פעולה חדשה" למטה, או לטעון את קובץ האחזקות מהבנק וכל התיק ייבנה לבד.</p>
-    <ol><li>באתר הבנק, בעמוד "התיק שלי", מייצאים לאקסל.</li><li>לוחצים על הכפתור ובוחרים את הקובץ.</li></ol>
-    ${bankBtn('bankFile')}
+    <p>אפשר להתחיל בשתי דרכים: להזין קניות בטופס "פעולה חדשה" למטה, או לטעון קובץ אחזקות מהבנק או מהברוקר וכל התיק ייבנה לבד.</p>
+    <ol><li>באתר הבנק או הברוקר מייצאים את רשימת האחזקות לאקסל או CSV.</li><li>לוחצים על הכפתור ובוחרים את הקובץ. קובץ "התיק שלי" של דיסקונט מזוהה אוטומטית. בקובץ אחר תתבקש לבחור איזו עמודה היא הסימול, הכמות והמחיר.</li></ol>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${bankBtn('bankFile')}<button type="button" class="btn ghost" id="bankTpl">אין קובץ? הורד תבנית למילוי</button></div>
     <div class="hint" style="margin-top:8px">הקובץ נקרא רק בדפדפן שלך ולא נשלח לשום מקום. הנתונים נשמרים במכשיר הזה בלבד.</div>
     <div class="bankres" id="bankres"></div></div>`;
 }
@@ -1831,8 +1837,9 @@ function parseBankRows(rows){
   for (const r of rows.slice(hi + 1)){
     const name = String(r[c.name] ?? '').trim(), sym = String(r[c.sym] ?? '').trim();
     if (!sym || /סה.?כ/.test(name)) continue;
-    const qty = num(r[c.qty]), last = num(r[c.last]), buy = num(r[c.buy]), fx = c.fx >= 0 ? num(r[c.fx]) : null;
-    if (!(qty > 0) || last == null) continue;
+    const qty = num(r[c.qty]); let last = num(r[c.last]), buy = num(r[c.buy]), fx = c.fx >= 0 ? num(r[c.fx]) : null;
+    if (!(qty > 0) || (last == null && buy == null)) continue;
+    if (last == null) last = buy; // a filled-in template may leave the current price empty
     const tase = /^\d+$/.test(sym) || (c.ex >= 0 && /ת.?א/.test(String(r[c.ex] ?? '')));
     if (!tase) out.push({sym: sym.toUpperCase(), name, cur: 'USD', qty, price: last, buy: buy ?? last});
     else { // Tel Aviv: prices are in agorot; a fund quoted in dollar cents is converted to shekels at the file's rate
@@ -1850,7 +1857,7 @@ function importBank(items){
   for (const it of items){
     const st = S.stocks[it.sym], p = pos[it.sym], held = p ? p.qty : 0;
     if (!st){
-      S.stocks[it.sym] = it.cur === 'ILS' ? {name: it.name, cur: 'ILS', price: it.price, priceDate: date, manual: true, bank: date}
+      S.stocks[it.sym] = it.cur === 'ILS' ? {name: it.name, cur: 'ILS', price: it.price, priceDate: date, manual: !it.yahoo, bank: date, ...(it.yahoo ? {yahoo: it.yahoo} : {})}
                                           : {name: it.name, cur: 'USD', price: it.price, priceDate: date, bank: date};
     } else if (st.cur === 'ILS' && st.manual){ st.price = it.price; st.priceDate = date; }
     else if (st.bank){ st.price = it.price; st.priceDate = date; }
@@ -1880,6 +1887,88 @@ function bankResultHtml(r){
     ${r.notInFile.length ? `<li>לא בקובץ ולכן לא נגעתי בהם: ${esc(list(r.notInFile))}.</li>` : ''}
     <li>תאריך הקנייה נרשם כהיום, כי הקובץ לא כולל תאריכים. אפשר לתקן בטבלאות, וגם להוסיף מכירות ודיבידנדים.</li></ul>`;
 }
+// ---- any bank or broker: common column names, or the user picks the columns ----
+const COLS = {
+  name: ['שם נייר', 'שם', 'שם הנייר', 'name', 'description', 'security', 'security name', 'instrument'],
+  sym: ['מספר נייר/סימבול', 'מספר נייר', 'מס נייר', 'מס. נייר', 'סימבול', 'סימול', 'symbol', 'ticker', 'stock', 'קוד נייר'],
+  qty: ['כמות', 'יתרה', 'כמות נוכחית', 'quantity', 'qty', 'shares', 'units', 'position', 'amount'],
+  buy: ['שער קניה משוקלל', 'שער קנייה משוקלל', 'שער קנייה ממוצע', 'שער קניה ממוצע', 'מחיר קנייה ממוצע', 'מחיר קניה ממוצע', 'מחיר קנייה', 'שער קנייה', 'שער עלות', 'עלות ממוצעת',
+        'avg cost', 'average cost', 'avg price', 'average price', 'cost per share', 'avg cost basis', 'average cost basis', 'cost price', 'open price', 'avg. price'],
+  last: ['שער אחרון', 'שער נוכחי', 'מחיר נוכחי', 'מחיר אחרון', 'שער', 'מחיר', 'last', 'last price', 'price', 'current price', 'market price', 'mark price', 'close'],
+};
+const normH = v => String(v ?? '').replace(/["'״׳]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+// guess the header row (most text cells among the first rows) and each column
+function guessMap(rows, forceHi){
+  let hi = 0, best = -1;
+  if (forceHi != null) hi = forceHi;
+  else rows.slice(0, 30).forEach((r, i) => { const n = r.filter(c => typeof c === 'string' && c.trim() && isNaN(+c)).length; if (n > best){ best = n; hi = i; } });
+  const H = (rows[hi] || []).map(normH), sel = {};
+  for (const [k, names] of Object.entries(COLS)){
+    const ns = names.map(normH);
+    let i = H.findIndex(h => ns.includes(h));
+    if (i < 0) i = H.findIndex(h => h && ns.some(n => n.length > 3 && h.includes(n)));
+    sel[k] = i;
+  }
+  return {hi, sel, agorot: true};
+}
+function rowsToItems(rows, m){
+  const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[,\s₪$%]/g, '')); return isFinite(n) ? n : null; };
+  const c = m.sel, out = [];
+  if (c.sym < 0 || c.qty < 0 || (c.buy < 0 && c.last < 0)) return out;
+  for (const r of rows.slice(m.hi + 1)){
+    const raw = String(r[c.sym] ?? '').trim(), name = c.name >= 0 ? String(r[c.name] ?? '').trim() : '';
+    if (!raw || /סה.?כ|^total/i.test(raw + ' ' + name)) continue;
+    const qty = num(r[c.qty]); let buy = c.buy >= 0 ? num(r[c.buy]) : null, last = c.last >= 0 ? num(r[c.last]) : null;
+    if (!(qty > 0) || (buy == null && last == null)) continue;
+    buy ??= last; last ??= buy;
+    const ta = /^\d{5,9}$/.test(raw) || /\.TA$/i.test(raw);
+    if (!ta){ out.push({sym: raw.toUpperCase(), name, cur: 'USD', qty, price: last, buy}); continue; }
+    const k = m.agorot ? 1 / 100 : 1, sym = raw.replace(/\.TA$/i, '');
+    out.push({sym, name: name || sym, cur: 'ILS', qty, price: last * k, buy: buy * k, yahoo: /\.TA$/i.test(raw) ? raw.toUpperCase() : ''});
+  }
+  return out;
+}
+let bankMap = null; // {rows, hi, sel, agorot, fname} while the user is choosing columns
+function bankMapPanel(){
+  const m = bankMap, H = m.rows[m.hi] || [];
+  const opts = (k) => `<option value="-1">${k === 'sym' || k === 'qty' ? 'בחר עמודה' : 'אין'}</option>` + H.map((h, i) => `<option value="${i}"${m.sel[k] === i ? ' selected' : ''}>${esc(String(h ?? '').trim() || 'עמודה ' + (i + 1))}</option>`).join('');
+  const field = (k, lbl, hint) => `<div><label for="bm_${k}">${lbl}</label><select id="bm_${k}" data-bm="${k}">${opts(k)}</select>${hint ? `<div class="nm">${hint}</div>` : ''}</div>`;
+  const rowOpts = m.rows.slice(0, 30).map((r, i) => `<option value="${i}"${i === m.hi ? ' selected' : ''}>שורה ${i + 1}: ${esc(r.filter(c => c != null && String(c).trim()).slice(0, 3).join(' · ').slice(0, 60))}</option>`).join('');
+  const items = rowsToItems(m.rows, m), ta = items.some(x => x.cur === 'ILS');
+  const prev = items.slice(0, 6).map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="nm">${esc(x.name)}</span></td><td class="num">${x.qty.toLocaleString('en-US')}</td><td class="num">${x.cur === 'ILS' ? ag(x.buy) : fmt(x.buy, 'USD')}</td><td class="num">${x.cur === 'ILS' ? ag(x.price) : fmt(x.price, 'USD')}</td></tr>`).join('');
+  return `<div class="panel welcome bankmap"><div class="toolbar"><h2>התאמת עמודות</h2><button type="button" class="btn ghost" id="bmCancel">ביטול</button></div>
+    <p>לא זיהיתי את המבנה של הקובץ ${esc(m.fname)}. בחר איזו עמודה מתאימה לכל שדה. מספיק סימול, כמות ומחיר אחד.</p>
+    <div class="bmgrid">
+      <div><label for="bm_hi">שורת הכותרות</label><select id="bm_hi" data-bm="hi">${rowOpts}</select></div>
+      ${field('sym', 'סימול או מספר נייר *', 'מניה בארה״ב: AAPL. נייר בתל אביב: מספר הנייר')}
+      ${field('qty', 'כמות *')}
+      ${field('buy', 'מחיר קנייה ממוצע ליחידה')}
+      ${field('last', 'מחיר נוכחי')}
+      ${field('name', 'שם הנייר')}
+      ${ta ? `<div><label for="bm_ag">מחירי ניירות בתל אביב</label><select id="bm_ag" data-bm="agorot"><option value="1"${m.agorot ? ' selected' : ''}>באגורות</option><option value="0"${m.agorot ? '' : ' selected'}>בשקלים</option></select></div>` : ''}
+    </div>
+    ${items.length ? `<div class="subhead">תצוגה מקדימה: ${items.length} ניירות</div><div class="tablewrap"><table><thead><tr><th>נייר</th><th>כמות</th><th>מחיר קנייה</th><th>מחיר נוכחי</th></tr></thead><tbody>${prev}</tbody></table></div>
+      <div style="margin-top:12px"><button type="button" class="btn" id="bmGo">ייבא ${items.length} ניירות</button></div>`
+      : '<div class="hint" style="color:var(--warn)">עדיין לא נמצאו שורות. בחר עמודת סימול, עמודת כמות ולפחות מחיר אחד.</div>'}
+  </div>`;
+}
+function bankTemplate(){
+  const rows = [['שם נייר', 'מספר נייר/סימבול', 'כמות', 'שער קניה משוקלל', 'שער אחרון']];
+  downloadFile('portfolio-template.csv', '﻿' + rows.map(r => r.join(',')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
+}
+app.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.bm; if (!k || !bankMap) return;
+  const v = +e.target.value;
+  if (k === 'hi'){ bankMap.hi = v; bankMap.sel = guessMap(bankMap.rows, v).sel; }
+  else if (k === 'agorot') bankMap.agorot = v === 1;
+  else bankMap.sel[k] = v;
+  render(true);
+});
+function finishImport(items){
+  bankResult = importBank(items); bankMap = null;
+  render(true); save(); refreshQuotes();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
 async function onBankFile(input){
   const f = input.files && input.files[0]; if (!f) return;
   const out = app.querySelector('#' + (input.id === 'bankFile2' ? 'bankres2' : 'bankres'));
@@ -1887,13 +1976,26 @@ async function onBankFile(input){
   say('קורא את הקובץ…');
   try {
     const X = await loadXlsx();
-    const wb = X.read(await f.arrayBuffer(), {type: 'array'});
-    let items = null;
-    for (const n of wb.SheetNames){ items = parseBankRows(X.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null})); if (items && items.length) break; }
-    if (!items || !items.length){ say('<span style="color:var(--warn)">לא מצאתי בקובץ טבלת אחזקות. צריך את קובץ "התיק שלי" מאתר הבנק, עם העמודות שם נייר, מספר נייר/סימבול, כמות, שער אחרון ושער קניה משוקלל.</span>'); return; }
-    bankResult = importBank(items);
-    render(true); save(); refreshQuotes();
-    window.scrollTo({top: 0, behavior: 'smooth'});
+    const buf = await f.arrayBuffer();
+    let wb;
+    if (/\.(csv|txt)$/i.test(f.name)){ // decode text ourselves: UTF-8, or the Hebrew Windows code page many Israeli banks use
+      let txt; try { txt = new TextDecoder('utf-8', {fatal: true}).decode(buf); } catch(_){ txt = new TextDecoder('windows-1255').decode(buf); }
+      wb = X.read(txt.replace(/^\ufeff/, ''), {type: 'string'});
+    } else wb = X.read(buf, {type: 'array'});
+    let items = null, firstRows = null;
+    for (const n of wb.SheetNames){
+      const rows = X.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: null});
+      if (!firstRows && rows.length) firstRows = rows;
+      items = parseBankRows(rows); if (items && items.length) break; // Discount "התיק שלי" export
+      const g = guessMap(rows), it = rowsToItems(rows, g);
+      if (g.sel.sym >= 0 && g.sel.qty >= 0 && it.length){ items = it; break; } // common column names
+    }
+    if (!items || !items.length){
+      if (!firstRows){ say('<span style="color:var(--warn)">הקובץ ריק.</span>'); return; }
+      bankMap = {rows: firstRows.slice(0, 2000), fname: f.name, ...guessMap(firstRows)};
+      bankResult = null; render(true); window.scrollTo({top: 0, behavior: 'smooth'}); input.value = ''; return;
+    }
+    finishImport(items);
   } catch(e){ say('<span style="color:var(--warn)">לא הצלחתי לקרוא את הקובץ. ודא שזה קובץ אקסל ושיש חיבור לאינטרנט.</span>'); }
   input.value = '';
 }
