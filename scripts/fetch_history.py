@@ -2,8 +2,8 @@
 """Weekly closing prices for the chart of portfolio value over time.
 
 Writes history.json: {"updated", "d": [week dates], "s": {SYMBOL: [close or null, ...]}, "fx": [USD->ILS ...]}.
-Every series is aligned to the same weekly dates (SPY's). Closes are the prices that were actually
-traded that week (stock splits are undone), so they match the quantities and prices typed into the site.
+Every series is aligned to the same weekly dates (SPY's). Closes are split-adjusted (not dividend-adjusted),
+like the Yahoo Finance export the portfolio was imported from, so old quantities and prices line up with them.
 Only US symbols from symbols.txt are included, plus SPY for the S&P 500 comparison.
 """
 import json, sys, time
@@ -20,18 +20,6 @@ def weekly(symbol):
     if close.empty:
         raise RuntimeError("no data")
     close.index = close.index.tz_localize(None).normalize()
-    try:
-        splits = t.splits
-        splits.index = splits.index.tz_localize(None)
-    except Exception:
-        splits = None
-    if splits is not None and len(splits):
-        # Yahoo divides old prices by every later split; multiply back to get the traded price.
-        factor = close.copy() * 0 + 1.0
-        for when, ratio in splits.items():
-            if ratio and ratio > 0:
-                factor[close.index < when.normalize()] *= ratio
-        close = close * factor
     return close
 
 
