@@ -237,6 +237,8 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .iladd label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .iladd input{width:100%;box-sizing:border-box}
 .iladd .acts{display:flex;gap:8px;align-items:center}
+.editrow > td{background:var(--bg)}
+.editrow .iladd{margin:4px 0}
 .iladd .acts .btn{margin:0;width:auto;padding:8px 18px}
 .divIn{width:76px}
 td.total{min-width:96px}
@@ -303,7 +305,7 @@ function th(table, key, label){
 }
 const LS_OPEN = 'portfolio-tracker-open-sales';
 let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.getItem(LS_OPEN) || '[]')); } catch(e){}
-let ilAddOpen = false;
+let ilAddOpen = false, ilEdit = null;
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
 const LS_KEY = 'portfolio-tracker-state', LS_Q = 'portfolio-tracker-quotes', LS_SYNC = 'portfolio-tracker-sync', LS_PREV = 'portfolio-tracker-state-prev';
 let settingsOpen = window.innerWidth > 640;
@@ -428,6 +430,7 @@ function compute(){
     p.unrealPct = p.cost > 0 ? p.unreal/p.cost : null;
     p.dayChg = (p.prev && p.price != null) ? (p.price - p.prev)/p.prev : null;
     p.day = (p.dayChg != null && p.qty > 0) ? (p.price - p.prev) * p.qty : 0;
+    if (p.cur === 'ILS') continue; // shekel holdings are kept out of the site-wide totals for now
     tot.value += toBase(p.value, p.cur); tot.cost += toBase(p.cost, p.cur);
     tot.unreal += toBase(p.unreal, p.cur); tot.realized += toBase(p.realized, p.cur); tot.div += toBase(p.div, p.cur);
     tot.day += toBase(p.day, p.cur);
@@ -437,7 +440,7 @@ function compute(){
     s.cur = (S.stocks[s.sym] || {}).cur || 'USD';
     s.now = priceOf(s.sym).price;
     s.name = (S.stocks[s.sym] || {}).name || (Q[ySym(s.sym)] || {}).name || '';
-    tot.div += toBase(s.div, s.cur); // dividends the user typed against a sale
+    if (s.cur !== 'ILS') tot.div += toBase(s.div, s.cur); // dividends the user typed against a sale
   }
   return {pos, tot, sales};
 }
@@ -567,7 +570,7 @@ function tablesFor(L, O, C, SL, ils, B){
     const back = p.manual && !ils ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
     return `
     <tr class="${p.qty<=0?'closed':''}">
-      <td>${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (ils ? ` <button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
+      <td>${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (ils ? ` <button class="link" data-editsym="${esc(p.sym)}">ערוך</button><button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
       <td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
       <td class="num">${U(p.avg, p.cur)}</td>
       <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}"${ils ? ' data-ag="1"' : ''} value="${p.price != null ? +(p.price * (ils ? 100 : 1)).toFixed(4) : ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${badge} ${esc(when)}${back}</div></td>
@@ -579,7 +582,7 @@ function tablesFor(L, O, C, SL, ils, B){
       <td class="num net ${cls(p.unreal)}">${p.qty>0 && p.unrealPct != null ? pct(p.unrealPct * (1 - TAX)) : '—'}</td>
       <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm" title="${p.divDate ? 'עודכן ' + esc(dmy(p.divDate)) : ''}">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}</div></td>
       ${totalCell(holdNet(p), p.cost, p.cur)}
-    </tr>`;
+    </tr>${ils && ilEdit === p.sym ? `<tr class="editrow"><td colspan="12">${ilEditForm(p)}</td></tr>` : ''}`;
   }).join('');
 
   // One row per symbol: sums and weighted averages of all its sales; click the symbol to see each sale.
@@ -673,6 +676,64 @@ function ilForm(){
     <div class="acts"><button class="btn" type="submit">הוסף</button><span class="msg" id="ilmsg"></span></div>
   </form>`;
 }
+function ilEditForm(p){
+  const txs = S.tx.filter(t => t.sym === p.sym), buys = txs.filter(t => t.type === 'buy');
+  const locked = txs.some(t => t.type === 'sell'); // with sales, quantity and cost come from the transactions
+  const first = buys.map(t => t.date).sort()[0] || today();
+  const n = v => v == null || isNaN(v) ? '' : +(+v).toFixed(4);
+  const dis = locked ? ' disabled' : '';
+  return `<form class="iladd" id="ilEditForm" data-sym="${esc(p.sym)}" autocomplete="off">
+    <div><label for="ie_name">שם נייר</label><input id="ie_name" value="${esc(p.name)}" required></div>
+    <div><label for="ie_num">מספר נייר</label><input id="ie_num" value="${esc(p.sym)}" dir="ltr" required></div>
+    <div><label for="ie_date">תאריך קנייה</label><input id="ie_date" type="date" value="${esc(first)}"${dis}></div>
+    <div><label for="ie_qty">כמות</label><input id="ie_qty" type="number" step="any" min="0" value="${n(p.qty)}"${dis}></div>
+    <div><label for="ie_price">מחיר קנייה ליחידה (אג׳)</label><input id="ie_price" type="number" step="any" min="0" value="${n(p.avg * 100)}"${dis}></div>
+    <div><label for="ie_cost">בכמה נקנה כולל עמלות (₪)</label><input id="ie_cost" type="number" step="any" min="0" value="${n(p.cost)}"${dis}></div>
+    <div><label for="ie_now">מחיר נוכחי (אג׳)</label><input id="ie_now" type="number" step="any" min="0" value="${n(p.price * 100)}"></div>
+    <div><label for="ie_value">שווי נוכחי (₪)</label><input id="ie_value" type="number" step="any" min="0" value="${n(p.value)}"></div>
+    <div><label for="ie_div">סה״כ דיבידנדים (₪)</label><input id="ie_div" type="number" step="any" min="0" value="${p.div ? n(p.div) : ''}" placeholder="0"></div>
+    <div class="acts"><button class="btn" type="submit">שמור</button><button class="link" type="button" id="ieCancel">ביטול</button><span class="msg" id="iemsg"></span></div>
+    ${locked ? '<div class="hint" style="grid-column:1/-1">לנייר הזה יש מכירות, לכן כמות, מחיר קנייה ועלות נקבעים מהפעולות שבהיסטוריה.</div>' : ''}
+  </form>`;
+}
+// Keep price and value in step while editing: value = quantity × price.
+function ilEditSync(changed){
+  const f = id => document.getElementById(id); if (!f('ie_value')) return;
+  const qty = parseFloat(f('ie_qty').value), now = parseFloat(f('ie_now').value), val = parseFloat(f('ie_value').value);
+  const pr = parseFloat(f('ie_price').value), cost = parseFloat(f('ie_cost').value);
+  if (changed === 'ie_value' && qty > 0 && val >= 0) f('ie_now').value = +(val / qty * 100).toFixed(4);
+  if ((changed === 'ie_now' || changed === 'ie_qty') && qty > 0 && now >= 0) f('ie_value').value = +(qty * now / 100).toFixed(2);
+  if ((changed === 'ie_price' || changed === 'ie_qty') && qty > 0 && pr >= 0) f('ie_cost').value = +(qty * pr / 100).toFixed(2);
+  if (changed === 'ie_cost' && qty > 0 && cost >= 0) f('ie_price').value = +(cost / qty * 100).toFixed(4);
+}
+function submitIlEdit(form){
+  const old = form.dataset.sym, st = S.stocks[old]; if (!st) return;
+  const v = id => (document.getElementById(id) || {}).value || '';
+  const name = v('ie_name').trim(), num = v('ie_num').trim();
+  if (!name || !num) return setMsg('iemsg', 'צריך שם ומספר נייר');
+  if (num !== old && S.stocks[num]) return setMsg('iemsg', 'המספר הזה כבר קיים');
+  const locked = S.tx.some(t => t.sym === old && t.type === 'sell');
+  try { localStorage.setItem(LS_PREV, JSON.stringify(S)); } catch(_){}
+  if (!locked){
+    const qty = parseFloat(v('ie_qty')), cost = parseFloat(v('ie_cost')), date = v('ie_date') || today();
+    if (!(qty > 0) || !(cost >= 0)) return setMsg('iemsg', 'צריך כמות ועלות');
+    const buys = S.tx.filter(t => t.sym === old && t.type === 'buy');
+    const id = buys.length ? Math.min(...buys.map(t => t.id)) : Date.now();
+    S.tx = S.tx.filter(t => !(t.sym === old && t.type === 'buy'));
+    S.tx.push({id, type:'buy', sym: old, date, qty, price: cost / qty, fee: 0, note: ''});
+  }
+  st.name = name;
+  const now = parseFloat(v('ie_now'));
+  if (now >= 0){ st.price = now / 100; st.priceDate = today(); st.manual = true; }
+  const dv = v('ie_div').trim();
+  if (dv === '' || parseFloat(dv) >= 0){ st.divTotal = dv === '' ? 0 : parseFloat(dv); st.divDate = today(); }
+  if (num !== old){
+    S.stocks[num] = st; delete S.stocks[old];
+    S.tx.forEach(t => { if (t.sym === old) t.sym = num; });
+  }
+  ilEdit = null;
+  render(true); save();
+}
 function submitIl(){
   const v = id => (document.getElementById(id) || {}).value || '';
   const name = v('il_name').trim(), num = v('il_num').trim(), date = v('il_date');
@@ -692,17 +753,17 @@ function submitIl(){
 }
 function render(keepForm){
   const formState = keepForm ? readForm() : null;
-  const ilState = {}; app.querySelectorAll('#ilForm input').forEach(el => { ilState[el.id] = el.value; });
+  const ilState = {}; app.querySelectorAll('#ilForm input, #ilEditForm input').forEach(el => { ilState[el.id] = el.value; });
   const {pos, tot, sales} = compute();
   const list = Object.values(pos).sort((a,b) => toBase(b.value,b.cur) - toBase(a.value,a.cur));
   const open = list.filter(p => p.qty > 0), closed = list.filter(p => p.qty <= 0);
   const B = S.base;
   const netUnreal = tot.unreal * (1 - TAX);
-  const realCost = sales.reduce((a, x) => a + toBase(x.cost, x.cur), 0);
+  const realCost = sales.filter(x => x.cur !== 'ILS').reduce((a, x) => a + toBase(x.cost, x.cur), 0);
   const isIL = x => x.cur === 'ILS';
   const listUS = list.filter(p => !isIL(p)), openUS = open.filter(p => !isIL(p)), closedUS = closed.filter(p => !isIL(p)), salesUS = sales.filter(x => !isIL(x));
   const listIL = list.filter(isIL), openIL = open.filter(isIL), closedIL = closed.filter(isIL), salesIL = sales.filter(isIL);
-  const heldNet = open.reduce((a, p) => a + toBase(holdNet(p), p.cur), 0); // after-tax open P&L + dividends of held stocks, no realized
+  const heldNet = open.filter(p => p.cur !== 'ILS').reduce((a, p) => a + toBase(holdNet(p), p.cur), 0); // after-tax open P&L + dividends of held stocks, no realized
 
   const txTotal = t => t.type === 'dividend' ? t.amount : t.qty*t.price + (t.type==='buy'?1:-1)*(t.fee||0);
   const txCur = t => (S.stocks[t.sym]||{}).cur || 'USD';
@@ -726,7 +787,7 @@ function render(keepForm){
     </tr>`;
   }).join('');
 
-  const allocItems = open.map(p => ({label: p.sym, v: toBase(p.value, p.cur)})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  const allocItems = openUS.map(p => ({label: p.sym, v: toBase(p.value, p.cur)})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
 
   const syms = Object.keys(S.stocks).sort();
   const qt = quoteText();
@@ -743,7 +804,7 @@ function render(keepForm){
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M5 23 L13 15 L18 19 L27 9" fill="none" stroke="#5fe0a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="9" r="2.6" fill="#5fe0a8"/></svg></div>
           <div>
             <h1>תיק המניות שלי</h1>
-            <div class="sub">${open.length} מניות בתיק${closed.length ? ` · ${closed.length} נמכרו` : ''}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
+            <div class="sub">${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
           </div>
         </div>
         <div class="hero-val">
@@ -753,7 +814,7 @@ function render(keepForm){
           <div class="chg ${cls(tot.day)}">${tot.dayBase ? `${tot.day >= 0 ? '▲' : '▼'} ${fmtSigned(tot.day, B)} (${pct(tot.day/tot.dayBase)}) היום` : ''}</div>
         </div>
       </div>
-      ${ticker(open)}
+      ${ticker(openUS)}
       <div class="hero-meta">
         <span class="status q ${quoteState==='error'?'err':quoteTime&&quoteState==='ok'?'live':''}" ${qt?'':'hidden'}>${esc(qt)}</span>
         <span class="status s ${mode==='error'?'err':''}">${statusText()}</span>
@@ -780,14 +841,14 @@ function render(keepForm){
       <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס + דיבידנדים, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
 
-    ${insights(open, sales, tot, B)}
+    ${insights(openUS, salesUS, tot, B)}
 
     ${tablesFor(listUS, openUS, closedUS, salesUS, false, B)}
     <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מוסיפים נייר בכפתור + שבטבלה. מחירים ליחידה באגורות, כמו אצל הברוקר, ואת המחיר הנוכחי מעדכנים ידנית בעמודת "מחיר נוכחי".</div>
     ${tablesFor(listIL, openIL, closedIL, salesIL, true, B)}</div>
     <div class="duo">
       ${allocItems.length > 1 ? `<div class="panel"><h2>פיזור התיק</h2>${donut(allocItems, B)}</div>` : ''}
-      ${open.length ? divPanel(open, sales, tot, B) : ''}
+      ${openUS.length ? divPanel(openUS, salesUS, tot, B) : ''}
     </div>
 
     <div class="grid2">
@@ -1014,6 +1075,8 @@ app.addEventListener('click', e => {
   const t = e.target;
   if (t.dataset.type){ const f = readForm(); txType = t.dataset.type; render(); writeForm(f); updateNewFields(); setMsg('msg',''); return; }
   if (t.id === 'ilAddBtn'){ ilAddOpen = !ilAddOpen; render(true); if (ilAddOpen){ const f = document.getElementById('il_name'); if (f) f.focus(); } return; }
+  if (t.dataset.editsym){ ilEdit = ilEdit === t.dataset.editsym ? null : t.dataset.editsym; render(true); return; }
+  if (t.id === 'ieCancel'){ ilEdit = null; render(true); return; }
   if (t.dataset.delsym){
     const sym = t.dataset.delsym;
     if (pendingDelete !== 'sym:' + sym){ pendingDelete = 'sym:' + sym; render(true); return; }
@@ -1110,8 +1173,8 @@ app.addEventListener('change', e => {
   else if (t.id === 'fxAuto'){ S.fxAuto = t.checked; if (!S.fxAuto && liveFx) S.fx = +liveFx.toFixed(4); render(true); save(); }
   else if (t.id === 'f_cur'){ updateNewFields(); scheduleLookup(); }
 });
-app.addEventListener('input', e => { if (e.target.id === 'f_sym'){ updateNewFields(); scheduleLookup(); } });
-app.addEventListener('submit', e => { if (e.target.id === 'ilForm'){ e.preventDefault(); submitIl(); } else submitTx(e); });
+app.addEventListener('input', e => { if (e.target.id && e.target.id.startsWith('ie_')) ilEditSync(e.target.id); if (e.target.id === 'f_sym'){ updateNewFields(); scheduleLookup(); } });
+app.addEventListener('submit', e => { if (e.target.id === 'ilForm'){ e.preventDefault(); submitIl(); } else if (e.target.id === 'ilEditForm'){ e.preventDefault(); submitIlEdit(e.target); } else submitTx(e); });
 // allocation hover: highlight one slice + its legend row and show it in the donut centre
 function allocHover(k, el){
   const box = app.querySelector('.alloc2'); if (!box) return;
