@@ -1075,6 +1075,15 @@ app.addEventListener('pointerout', e => {
 function hasPrev(){ try { const d = JSON.parse(localStorage.getItem(LS_PREV) || 'null'); return !!(d && d.tx && d.tx.length); } catch(e){ return false; } }
 function restoreData(d){
   if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
+  if (d.merge){ // add-only file: new stocks and their transactions join the current data, nothing is replaced
+    try { localStorage.setItem(LS_PREV, JSON.stringify(S)); } catch(e){}
+    const ids = new Set(S.tx.map(t => t.id)), added = new Set();
+    for (const [sym, st] of Object.entries(d.stocks)) if (!S.stocks[sym]){ S.stocks[sym] = st; added.add(sym); }
+    for (const t of d.tx) if (!ids.has(t.id) && added.has(t.sym)) S.tx.push(t);
+    const n = added.size;
+    render(); setMsg('bmsg', n ? `נוספו ${n} ניירות` : 'כל הניירות בקובץ כבר קיימים', !!n); save();
+    return;
+  }
   S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx};
   render(); setMsg('bmsg','הנתונים שוחזרו', true); save(); refreshQuotes();
 }
