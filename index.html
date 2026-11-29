@@ -678,10 +678,9 @@ function ilCards(O){
   if (!O.length) return '';
   const cost = O.reduce((a, p) => a + p.cost, 0), val = O.reduce((a, p) => a + p.value, 0), net = (val - cost) * (1 - TAX);
   const r = cost ? net / cost : null;
-  return `<div class="cards ilcards"><div class="ilcards-h">מניות בשקלים</div>
+  return `
       <div class="card"><div class="lbl">שווי המניות בשקלים</div><div class="val">${fmt(val, 'ILS')}</div><div class="small">עלות ${fmt(cost, 'ILS')}</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">רווח נטו אחרי 25% מס (שקלים)</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)}</div></div>
-    </div>`;
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">רווח נטו אחרי 25% מס (שקלים)</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)}</div></div>`;
 }
 // Third row: the whole portfolio (dollar + shekel stocks), dollars converted at the current rate.
 function grandCards(list, sales){
@@ -695,11 +694,10 @@ function grandCards(list, sales){
   for (const x of sales){ net += ils(saleNet(x), x.cur); soldCost += ils(x.cost, x.cur); }
   const invested = heldCost + soldCost, r = invested ? net / invested : null;
   const afterTax = value - Math.max(unreal, 0) * TAX;
-  return `<div class="cards ilcards"><div class="ilcards-h">כל התיק יחד (דולר לפי שער ${fx.toFixed(3)})</div>
-      <div class="card"><div class="lbl">שווי כל המניות בשקלים</div><div class="val">${fmt(value, 'ILS')}</div><div class="small">עלות ${fmt(heldCost, 'ILS')} · אחרי מס ${fmt(afterTax, 'ILS')}</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="רווח אחרי 25% מס על מה שמוחזק + רווח שמומש אחרי מס + כל הדיבידנדים − עמלות">רווח כולל נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מכל מה שהושקע</div></div>
-      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="אותו רווח כולל, בדולרים">רווח כולל נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מכל מה שהושקע</div></div>
-    </div>`;
+  return `
+      <div class="card"><div class="lbl">כל התיק: שווי בשקלים</div><div class="val">${fmt(value, 'ILS')}</div><div class="small">עלות ${fmt(heldCost, 'ILS')} · אחרי מס ${fmt(afterTax, 'ILS')}</div></div>
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="רווח אחרי 25% מס על מה שמוחזק + רווח שמומש אחרי מס + כל הדיבידנדים − עמלות">כל התיק: רווח נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מכל מה שהושקע</div></div>
+      <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl" title="אותו רווח כולל, בדולרים">כל התיק: רווח נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מכל מה שהושקע</div></div>`;
 }
 function ilForm(){
   return `<form class="iladd" id="ilForm" autocomplete="off">
@@ -966,8 +964,7 @@ function render(keepForm){
       <div class="card net tc ${cls(netUnreal)} ${tier(tot.cost ? netUnreal/tot.cost : null)}"><div class="lbl">רווח/הפסד אחרי 25% מס</div><div class="val">${fmtSigned(netUnreal, B)}</div><div class="small">${pct(tot.cost ? netUnreal/tot.cost : null)}</div></div>
       <div class="card net tc ${cls(heldNet)} ${tier(tot.cost ? heldNet/tot.cost : null)}"><div class="lbl" title="רווח/הפסד אחרי מס על מה שמוחזק + כל הדיבידנדים, גם של מניות שנמכרו, בלי רווח שמומש">תשואה כוללת (נטו + דיבידנדים)</div><div class="val">${fmtSigned(heldNet, B)}</div><div class="small">${pct(tot.cost ? heldNet/tot.cost : null)}</div></div>
     </div>
-    ${ilCards(openIL)}
-    ${grandCards(list, sales)}
+    ${(() => { const a = ilCards(openIL), g = grandCards(list, sales); return a || g ? `<div class="cards ilcards"><div class="ilcards-h">מניות בשקלים${g ? ` · כל התיק יחד (דולר לפי שער ${fxRate().toFixed(3)})` : ''}</div>${a}${g}</div>` : ''; })()}
 
     ${insights(openUS, salesUS, tot, B)}
 
