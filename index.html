@@ -283,6 +283,15 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .yllegend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--muted);margin:2px 0 10px}
 .yllegend .yl{font-weight:500;font-size:11.5px;direction:rtl}
 .divtable td.rcv{font-weight:600}
+.drs{display:flex;flex-direction:column;gap:2px}
+.dr,.drh{display:grid;grid-template-columns:20px 58px 74px 1fr 84px;gap:8px;align-items:center;font-size:13px;padding:4px 2px}
+.drh{font-size:11.5px;color:var(--muted);padding-bottom:0}
+.dr .rk{color:var(--muted);font-size:11.5px}
+.dr .sym{font-weight:600}
+.dr .track{height:8px;background:var(--bg);border-radius:4px;overflow:hidden}
+.dr .track .fill{display:block;height:100%;border-radius:4px;background:var(--c3)}
+.dr .p{text-align:left;font-variant-numeric:tabular-nums}
+.dr .yl{font-size:11.5px;padding:1px 6px}
 .exsoon{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;background:var(--bg);border-radius:10px;padding:8px 12px;margin-bottom:10px}
 .exsoon span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 8px;direction:ltr}
 .plusbtn{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -564,10 +573,23 @@ function divPanel(open, sales, tot, B){
               tile('תשואת דיבידנד של התיק', L((val ? g / val * 100 : 0).toFixed(2) + '%'), 'ברוטו, מהשווי היום')];
     })(),
   ].join('');
-  const max = byAmt.length ? byAmt[0].d : 1;
-  const bars = byAmt.slice(0, 8).map((x, n) => `<div class="br" data-l="${esc(x.sym)}" data-v="${esc(fmt(x.d, B))}" data-p="${x.c > 0 ? (x.d/x.c*100).toFixed(1) + '% מהעלות' : ''}"><span class="rk">${n+1}</span><span class="sym">${esc(x.sym)}</span><span class="track"><span class="fill div" style="width:${(x.d/max*100).toFixed(1)}%"></span></span><span class="p" dir="ltr">${fmt(x.d, B)}</span></div>`).join('');
+  // every stock with its dividend yield (from Yahoo) and what it paid so far, sorted by either
+  const fc = HIST && HIST.div ? Object.fromEntries(divForecast(open).map(x => [x.p.sym, x])) : {};
+  const list = open.map(p => { const f = fc[p.sym]; return {sym: p.sym, d: toBase(p.div || 0, p.cur), yld: f && f.rate > 0 ? f.yld : null}; })
+    .filter(x => x.d > 0 || x.yld != null)
+    .sort(divSort === 'rcv' ? (a, b) => b.d - a.d : (a, b) => (b.yld ?? -1) - (a.yld ?? -1) || b.d - a.d);
+  const max = Math.max(...list.map(x => x.d), 1);
+  const row = (x, n) => `<div class="dr"><span class="rk">${n+1}</span><span class="sym">${esc(x.sym)}</span>
+    <span>${x.yld != null ? `<span class="yl ${ylTier(x.yld)}">${(x.yld * 100).toFixed(2)}%</span>` : '<span class="nm">—</span>'}</span>
+    <span class="track"><span class="fill div" style="width:${(x.d/max*100).toFixed(1)}%"></span></span><span class="p" dir="ltr">${x.d ? fmt(x.d, B) : '—'}</span></div>`;
+  const hasY = list.some(x => x.yld != null);
   return `<div class="panel"><h2>דיבידנדים</h2><div class="ins-grid div-grid">${tiles}</div>
-    <div class="subhead">המשלמות הגדולות</div><div class="bars">${bars}</div></div>`;
+    <div class="toolbar"><div class="subhead" style="margin:0">${hasY ? 'תשואת דיבידנד וסכום שהתקבל' : 'המשלמות הגדולות'}</div>
+      ${hasY ? `<div class="rchips"><button type="button" class="rchip${divSort === 'rcv' ? '' : ' on'}" data-dsort="yld">לפי תשואה</button><button type="button" class="rchip${divSort === 'rcv' ? ' on' : ''}" data-dsort="rcv">לפי סכום שהתקבל</button></div>` : ''}</div>
+    ${hasY ? `<div class="drh"><span></span><span>מניה</span><span>תשואה</span><span>התקבל עד היום</span><span></span></div>` : ''}
+    <div class="drs">${list.slice(0, 10).map(row).join('')}</div>
+    ${list.length > 10 ? `<details class="allbars"><summary>עוד ${list.length - 10} מניות</summary><div class="drs">${list.slice(10).map((x, i) => row(x, i + 10)).join('')}</div></details>` : ''}
+    ${hasY ? `<div class="yllegend" style="margin-top:10px"><span class="yl hi">מעל 4%</span><span class="yl mid">בין 2% ל-4%</span><span class="yl lo">מתחת ל-2%</span><span>· פירוט מלא בטבלה "דיבידנד לפי מניה" למטה</span></div>` : ''}</div>`;
 }
 
 function statusText(){
@@ -1576,7 +1598,7 @@ app.addEventListener('click', e => {
   if (t.dataset.alloc){ allocMode = t.dataset.alloc; secOpen = null; try { localStorage.setItem('portfolio-tracker-alloc', allocMode); } catch(e){} const b = app.querySelector('.alloc2 .dc'); if (b) delete b.dataset.def; render(true); return; }
   const sr = t.closest && (t.closest('.lg[data-sec]') || (t.closest('.sl[data-k]') && app.querySelector(`.lg[data-sec][data-k="${t.closest('.sl[data-k]').dataset.k}"]`)));
   if (sr){ secOpen = secOpen === sr.dataset.sec ? null : sr.dataset.sec; render(true); return; }
-  const ds = t.closest && t.closest('th[data-dsort]');
+  const ds = t.closest && t.closest('[data-dsort]');
   if (ds){ divSort = ds.dataset.dsort; try { localStorage.setItem('portfolio-tracker-divsort', divSort); } catch(e){} render(true); return; }
   if (t.dataset.hrange){ histRange = t.dataset.hrange; render(true); return; }
   if (t.id === 'toggleClosed'){ showClosed = !showClosed; render(true); return; }
