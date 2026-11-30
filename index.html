@@ -445,6 +445,15 @@ ul.fifrom b{font-variant-numeric:tabular-nums}
 .fiprog span{display:block;height:100%;background:var(--c3);border-radius:4px}
 .fiprog.big{height:12px;border-radius:6px;margin:0 0 14px}
 .fit td{vertical-align:top}
+.fit tr.firow1{cursor:pointer}
+.fit tr.firow1:hover td{background:var(--accent-soft)}
+.fit tr.firow1.on td{background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent)}
+.fit tr.fipick > td{padding:0;background:var(--bg)}
+.fineed{position:sticky;right:0;max-width:calc(100vw - 48px);padding:12px;border-bottom:2px solid var(--accent)}
+.fineedh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:10px;white-space:normal}
+.fineed .cards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:0}
+.fineed .card .val{font-size:20px}
+.fineed .small{white-space:normal}
 .fit tr.fihit td{background:color-mix(in srgb,var(--c3) 18%,var(--card));font-weight:600}
 .fcsum .v{font-size:18px;font-weight:600;text-align:right}
 @media (prefers-reduced-motion: reduce){.ftrack span{transition:none}}
@@ -1417,8 +1426,9 @@ function fiOther(P, stocks){
   if (P.other === 'manual') return Number(P.otherAmt) || 0;
   const nw = fsNw(); return nw != null ? Math.max(0, nw - stocks) : 0;
 }
-function fiRun(){
-  const P = fiPlan(), SP = fsPlan(), DP = fcPlan(), Y = Math.max(5, Math.min(45, Number(P.years) || 30));
+function fiRun(ov){
+  ov = ov || {};
+  const P = fiPlan(), SP = fsPlan(), DP = Object.assign({}, fcPlan(), ov.dp || {}), pct = ov.pct != null ? ov.pct : Number(SP.pct) || 0, Y = Math.max(5, Math.min(45, Number(P.years) || 30));
   const mult = (FI_RULES.find(r => r[0] === +P.rule) || FI_RULES[0])[2] * (P.tax ? FI_TAX : 1);
   const inf = (Number(SP.inf) || 0) / 100, fx = fxRate();
   const target0 = (Number(P.exp) || 0) * 12 * mult;
@@ -1434,7 +1444,7 @@ function fiRun(){
     for (let m = 0; m < 12; m++){
       const gS = s * pg; s += gS + d0 + xMon; gr += gS; dv += d0; dep += xMon;
       o += o * og;
-      const dp = sal * (Number(SP.pct) || 0) / 100; v = v * (1 + rs) + dp; dep += dp;
+      const dp = sal * pct / 100; v = v * (1 + rs) + dp; dep += dp;
     }
     sal *= 1 + (Number(SP.sg) || 0) / 100;
     const total = s + o + v, target = target0 * Math.pow(1 + inf, t);
@@ -1446,6 +1456,32 @@ function fiRun(){
   const yrsToCoast = age ? Math.max(0, (Number(P.coastAge) || 60) - age) : null;
   const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
   return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, coast, yrsToCoast, blended, rsY, mult, div0: (div.years[0].base + div.years[0].add) * fx};
+}
+let FI_PICK = null;
+function fiNeed(R, t){
+  const r = R.rows[t - 1], gap = r.target - r.total, DP = fcPlan(), fx = fxRate() || 1, SP = R.SP, pct = Number(SP.pct) || 0;
+  const at = ov => fiRun(ov).rows[t - 1].total - r.total;
+  const one = gap > 0 ? gap / (at({dp: {extra: (Number(DP.extra) || 0) + 10000}}) / (10000 * fx)) : 0;
+  const mon = gap > 0 ? gap / (at({dp: {monthly: (Number(DP.monthly) || 0) + 100}}) / (100 * fx)) : 0;
+  const perPct = Number(SP.salary) > 0 ? at({pct: pct + 1}) : 0;
+  const needPct = gap > 0 && perPct > 0 ? pct + gap / perPct : null;
+  const infl = Math.pow(1 + (Number(SP.inf) || 0) / 100, t);
+  return {r, gap, one, mon, needPct, pct, sal: Number(SP.salary) || 0, canSpend: r.real / R.mult / 12, divNeed: (Number(R.P.exp) || 0) * 12 * infl, divReal: r.dv / infl};
+}
+function fiNeedHtml(R, t, age){
+  const N = fiNeed(R, t), r = N.r, cube = (lbl, val, sub) => `<div class="card"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="small"><bdi dir="rtl">${sub}</bdi></div></div>`;
+  const when = `ב-${r.year}${age ? ` (גיל ${age + t})` : ''}`;
+  const head = N.gap > 0 ? `כדי להגיע ליעד ${when} חסרים <b dir="ltr">${fmt(N.gap, 'ILS', 0)}</b>. כל אחת מהאפשרויות האלה לבד סוגרת את הפער:` : `${when} כבר מגיעים ליעד לפי ההנחות של היום.`;
+  const cubes = N.gap > 0 ? [
+    cube('השקעה חד פעמית עכשיו', fmt(N.one, 'ILS', 0), `נוסף למניות היום (${fmt(N.one / (fxRate() || 1), 'USD', 0)}), כולל הדיבידנדים שלו`),
+    cube('או השקעה חודשית נוספת', fmt(N.mon, 'ILS', 0), `כל חודש במניות עד ${r.year} (${fmt(N.mon / (fxRate() || 1), 'USD', 0)})`),
+    N.needPct == null ? cube('או לחסוך יותר מהשכר', '—', 'מלא שכר בחלק "שכר וחיסכון"')
+      : N.needPct > 100 ? cube('או לחסוך יותר מהשכר', fmt(N.sal * N.needPct / 100, 'ILS', 0), `בחודש, יותר מכל השכר (${Math.round(N.needPct)}% ממנו), אז רק בשילוב עם האפשרויות האחרות`)
+      : cube('או לחסוך יותר מהשכר', N.needPct.toFixed(1) + '%', `במקום ${N.pct}% · ${fmt(N.sal * N.needPct / 100, 'ILS', 0)} בחודש במקום ${fmt(N.sal * N.pct / 100, 'ILS', 0)}`),
+    cube('או להסתפק בהוצאה של', fmt(N.canSpend, 'ILS', 0), `בחודש, בכסף של היום, במקום ${fmt(R.P.exp, 'ILS', 0)}`)
+  ] : [cube('הוצאה חודשית שהתיק יספיק לה', fmt(N.canSpend, 'ILS', 0), `בכסף של היום, לפי ${R.P.rule == 300 ? 'כלל 300' : R.P.rule + '%'}`)];
+  cubes.push(cube('לחיות רק מדיבידנדים', fmt(N.divNeed, 'ILS', 0), `בשנה, נטו, צריך ${when}. התחזית: ${fmt(r.dv, 'ILS', 0)} (${N.divNeed ? Math.round(r.dv / N.divNeed * 100) : 0}%)`));
+  return `<tr class="fipick"><td colspan="7"><div class="fineed"><div class="fineedh"><span>${head}</span><button type="button" class="link" data-fipick="0">סגור</button></div><div class="cards">${cubes.join('')}</div></div></td></tr>`;
 }
 // yearly price growth of one symbol from the weekly history (split-adjusted, dividends not included)
 function fiCagr(sym, yrs){
@@ -1474,12 +1510,13 @@ function fiPage(){
   const inp = (k, step, w, suf) => `<span class="fiinp"><input class="fiin" data-fi="${k}" type="number" step="${step}" value="${esc(P[k])}" style="width:${w}px">${suf || ''}</span>`;
   const avChip = (lbl, o) => o ? `<button type="button" class="rchip" data-fik="pg" data-fiv="${(o.g * 100).toFixed(1)}" title="להשתמש בזה">${lbl}: <bdi dir="ltr">${(o.g * 100).toFixed(1)}%</bdi></button>` : '';
   const th = (t, tip) => `<th>${t}${fiTip(tip)}</th>`;
-  const body = rows.map(r => `<tr class="${hit && r.t === hit.t ? 'fihit' : ''}">
+  if (FI_PICK && FI_PICK > rows.length) FI_PICK = null;
+  const body = rows.map(r => `<tr class="firow1${hit && r.t === hit.t ? ' fihit' : ''}${FI_PICK === r.t ? ' on' : ''}" data-fipick="${r.t}" title="לחץ כדי לראות מה צריך כדי להגיע ליעד בשנה הזו">
       <td>${r.year}${age ? `<div class="nm">גיל ${age + r.t}</div>` : ''}</td>
       <td class="num">${fmt(r.dep, 'ILS', 0)}</td><td class="num">${fmt(r.dv, 'ILS', 0)}</td><td class="num">${fmt(r.gr, 'ILS', 0)}</td>
       <td class="num total">${fmt(r.total, 'ILS', 0)}<div class="nm">בכסף של היום ${fmt(r.real, 'ILS', 0)}</div></td>
       <td class="num">${fmt(r.target, 'ILS', 0)}</td>
-      <td><div class="fiprog"><span style="width:${Math.min(r.pct * 100, 100).toFixed(1)}%"></span></div><div class="nm">${(r.pct * 100).toFixed(0)}%${r.pct >= 1 ? ' ✓ הגעת' : ''}</div></td></tr>`).join('');
+      <td><div class="fiprog"><span style="width:${Math.min(r.pct * 100, 100).toFixed(1)}%"></span></div><div class="nm">${(r.pct * 100).toFixed(0)}%${r.pct >= 1 ? ' ✓ הגעת' : ''}</div></td></tr>${FI_PICK === r.t ? fiNeedHtml(R, r.t, age) : ''}`).join('');
   const fx = fxRate();
   return `<div class="panel fc" id="fi"><div class="toolbar"><h2>פרישה מוקדמת: מתי אגיע ליעד</h2></div>
     <p class="fiintro">כמה כסף צריך כדי לחיות מהתיק בלי לעבוד, ומתי תגיע לשם לפי מה שיש לך היום, מה שאתה חוסך מהשכר, הדיבידנדים והעלייה של המניות.</p>
@@ -1517,7 +1554,7 @@ function fiPage(){
       <div class="card"><div class="lbl">Coast FIRE${fiTip(`הסכום שמספיק שיהיה לך היום כדי שגם בלי להפקיד עוד שקל, הכסף יגדל לבד ליעד עד גיל ${P.coastAge}. אם כבר יש לך אותו, אתה צריך רק לממן את ההוצאות השוטפות עד אז.`)}</div><div class="val">${R.coast != null ? fmt(R.coast, 'ILS', 0) : '—'}</div><div class="small"><bdi dir="rtl">${R.coast != null ? (start >= R.coast ? `כבר שם: תגיע ליעד בגיל ${P.coastAge} גם בלי עוד הפקדות` : `חסר ${fmt(R.coast - start, 'ILS', 0)}`) : 'מלא גיל כדי לחשב'}</bdi></div></div>
     </div>
     <div class="fiprog big" title="${(prog * 100).toFixed(0)}% מהיעד"><span style="width:${(prog * 100).toFixed(1)}%"></span></div>
-    <div class="toolbar fitbar"><h3>שנה אחרי שנה</h3><div class="rchips">${[15, 20, 30, 40].map(n => chip('years', n, n + ' שנים')).join('')}</div></div>
+    <div class="toolbar fitbar"><h3>שנה אחרי שנה <span class="nm">· לחץ על שנה כדי לראות מה צריך כדי להגיע ליעד בה</span></h3><div class="rchips">${[15, 20, 30, 40].map(n => chip('years', n, n + ' שנים')).join('')}</div></div>
     <div class="tablewrap"><table class="fit"><thead><tr>
       ${th('שנה', 'השנה, והגיל שלך באותה שנה אם מילאת גיל.')}
       ${th('הפקדות', 'כמה כסף חדש נכנס באותה שנה: החיסכון מהשכר (עולה עם השכר) ועוד ההשקעה החודשית מחלק הדיבידנדים.')}
@@ -1536,6 +1573,10 @@ app.addEventListener('change', e => {
   if (t.type === 'checkbox') P[k] = t.checked;
   else { const v = parseFloat(t.value); P[k] = isNaN(v) ? '' : v; }
   render(true); save();
+});
+app.addEventListener('click', e => {
+  const pk = e.target.closest && e.target.closest('[data-fipick]'); if (!pk || e.target.closest('.info, .fineed .cards')) return;
+  const t = +pk.dataset.fipick; FI_PICK = !t || FI_PICK === t ? null : t; render(true);
 });
 app.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-fik]'); if (!b) return;
