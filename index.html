@@ -382,6 +382,34 @@ td.total{min-width:96px}
 .nwrates{font-size:12.5px;color:var(--muted);display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px}
 .nwrates input{width:80px;padding:4px 8px;direction:ltr}
 .nwwrap{position:relative}
+.fcapp{margin-bottom:4px}
+.fcgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:16px}
+@media(min-width:980px){.fcgrid{grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr)}}
+.fcset{display:grid;gap:14px;align-content:start}
+.fcrow{display:grid;gap:6px}
+.fcrow .fl,.fcs .fl{font-size:13px;color:var(--muted);font-weight:500}
+.fcrow .rchips{flex-wrap:wrap}
+.fcrow input[type=number]{max-width:160px;padding:6px 8px;direction:ltr}
+.fcnum{display:flex;align-items:center;gap:6px;margin:0;color:var(--muted)}
+.fcnum input{width:90px}
+.fcchk{gap:8px}
+.fcsl{border:1px solid var(--line);border-radius:14px;padding:14px;background:linear-gradient(180deg,var(--card),var(--bg))}
+.fcs{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline;margin:0 0 12px}
+.fcs b{color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+.fcs input[type=range]{grid-column:1 / -1;padding:0;border:0;background:transparent;accent-color:var(--accent);height:28px}
+.fcbars{display:grid;gap:12px;margin-top:6px}
+.fbl{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px}
+.fbl b{font-size:18px;font-variant-numeric:tabular-nums}
+.ftrack{display:flex;height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin:4px 0 2px;gap:2px}
+.ftrack .fa{background:var(--c1);border-radius:7px;transition:width .2s ease}
+.ftrack .fb{background:var(--c3);border-radius:7px;transition:width .2s ease}
+.fcchart{margin-top:4px;direction:ltr}
+.fcchart .fcb:hover rect[fill^="var"]{filter:brightness(1.12)}
+.fcsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.fcsum > div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.fcsum .lbl{font-size:12.5px;color:var(--muted)}
+.fcsum .v{font-size:18px;font-weight:600;text-align:right}
+@media (prefers-reduced-motion: reduce){.ftrack span{transition:none}}
 .nwfoot td{border-bottom:0;background:var(--accent-soft)}
 .nwsum{position:sticky;right:6px;display:inline-flex;gap:18px;flex-wrap:wrap;align-items:baseline;font-size:15px;padding:4px 2px}
 .nwsum .l{color:var(--muted);font-size:13px}
@@ -856,7 +884,8 @@ function grandCards(list, sales){
 // ---- "כל הכספים": every account (bank, deposits, pension, funds, cash, the stocks here) in a dated table, like a spreadsheet ----
 // S.nw = {acc: [{id, grp, name, type, cur, auto}], snaps: [{id, date, v: {accId: amount in the account's currency}, fx, eur, note}], eur}
 const LS_VIEW = 'portfolio-tracker-view';
-let VIEW = location.hash === '#wealth' ? 'nw' : location.hash === '#stocks' ? 'stocks' : (() => { try { return localStorage.getItem(LS_VIEW) === 'nw' ? 'nw' : 'stocks'; } catch(e){ return 'stocks'; } })();
+const VIEWS = {stocks: '', nw: '#wealth', fc: '#future'};
+let VIEW = location.hash === '#wealth' ? 'nw' : location.hash === '#future' ? 'fc' : location.hash === '#stocks' ? 'stocks' : (() => { try { const v = localStorage.getItem(LS_VIEW); return VIEWS[v] != null ? v : 'stocks'; } catch(e){ return 'stocks'; } })();
 let nwDel = null, nwSplit = 'type', nwAccOpen = false, NWCH = null;
 const NW_TYPES = {cash: 'עו"ש ומזומן', deposit: 'פיקדונות', sec: 'ניירות ערך', pension: 'פנסיה', study: 'קרן השתלמות', gemel: 'קופת גמל', kids: 'חיסכון לילדים', other: 'אחר'};
 const NW_LIQUID = new Set(['cash', 'deposit', 'sec']);
@@ -1037,12 +1066,12 @@ function nwCsv(){
   downloadFile('all-money-' + today() + '.csv', '﻿' + [head, ...lines].map(r => r.map(c => q(String(c))).join(',')).join('\n'), 'text/csv;charset=utf-8');
 }
 function setView(v){
-  VIEW = v === 'nw' ? 'nw' : 'stocks';
+  VIEW = VIEWS[v] != null ? v : 'stocks';
   try { localStorage.setItem(LS_VIEW, VIEW); } catch(e){}
-  try { history.replaceState(null, '', VIEW === 'nw' ? '#wealth' : location.pathname + location.search); } catch(e){}
+  try { history.replaceState(null, '', VIEWS[VIEW] || location.pathname + location.search); } catch(e){}
   render(true);
 }
-window.addEventListener('hashchange', () => { if (location.hash === '#wealth' && VIEW !== 'nw') setView('nw'); });
+window.addEventListener('hashchange', () => { const v = location.hash === '#wealth' ? 'nw' : location.hash === '#future' ? 'fc' : null; if (v && VIEW !== v) setView(v); });
 app.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('button'); if (!t) return;
   if (t.dataset.view){ if (t.dataset.view !== VIEW){ setView(t.dataset.view); const n = app.querySelector('.vtabs'); if (n && n.getBoundingClientRect().top < 0) n.scrollIntoView(); } return; }
@@ -1092,6 +1121,145 @@ app.addEventListener('change', e => {
   render(true); save();
 });
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('.nwt input, .nwa input')){ e.preventDefault(); e.target.blur(); } });
+
+// ---- "תחזיות": assumptions and projections. Part 1: dividends ----
+// S.plan = {app: {fwd, yld, yoc, g12, g5, years: {year: amount}, months: [12 amounts]}, div: {src, base, g, y, extra, monthly, years, drip, tax}}
+const FC_DEF = {src: 'site', base: 0, g: 5, y: 3.5, extra: 0, monthly: 0, years: 10, drip: false, tax: true};
+const fcPlan = () => { S.plan = S.plan || {}; S.plan.div = Object.assign({}, FC_DEF, S.plan.div || {}); return S.plan.div; };
+function fcSiteFwd(){ // next 12 months of dividends from the dollar holdings, after 25% tax (needs history.json)
+  if (!HIST || !HIST.div) return null;
+  const {pos} = compute(); const open = Object.values(pos).filter(p => p.qty > 0 && p.cur !== 'ILS');
+  const g = divForecast(open).reduce((a, x) => a + x.gross, 0);
+  return g > 0 ? g * (1 - DIV_TAX) : null;
+}
+function fcBase(P){
+  const app = S.plan && S.plan.app;
+  if (P.src === 'app' && app && app.fwd) return app.fwd;
+  if (P.src === 'manual') return Number(P.base) || 0;
+  return fcSiteFwd() || (app && app.fwd) || Number(P.base) || 0;
+}
+// month by month: the current income grows by g a year; new money buys income at yield y (after tax if asked); DRIP buys more with every month's dividends
+function fcRun(P){
+  const B0 = fcBase(P), g = (Number(P.g) || 0) / 100, nf = P.tax ? 1 - DIV_TAX : 1, y = (Number(P.y) || 0) / 100 * nf;
+  const gm = Math.pow(1 + g, 1 / 12), Y = Math.max(1, Math.min(40, Number(P.years) || 10));
+  let B = B0, N = (Number(P.extra) || 0) * y, put = Number(P.extra) || 0;
+  const N0 = N, years = [];
+  for (let t = 1; t <= Y; t++){
+    let rb = 0, rn = 0;
+    for (let m = 0; m < 12; m++){
+      B *= gm; N *= gm;
+      if (P.monthly > 0){ N += P.monthly * y; put += Number(P.monthly); }
+      rb += B / 12; rn += N / 12;
+      if (P.drip){ const inc = (B + N) / 12; N += inc * y; }
+    }
+    years.push({t, base: rb, add: rn, runB: B, runN: N, put});
+  }
+  return {B0, N0, years, y, nf};
+}
+const fcK = v => { const a = Math.abs(v); return '$' + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? Math.round(a / 1e3) + 'K' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'K' : Math.round(a)); };
+function fcHeroVal(){
+  const P = fcPlan(), r = fcRun(P), now = (r.B0 + r.N0) / 12;
+  if (!(now > 0)) return '<div class="hero-val"></div>';
+  return `<div class="hero-val"><div class="lbl">דיבידנד חודשי צפוי (נטו)</div><div class="big">${fmt(now, 'USD', 0)}</div>
+    <div class="cost">${fmt(now * fxRate(), 'ILS', 0)} בחודש · ${fmt(now * 12, 'USD', 0)} בשנה</div><div class="chg"></div></div>`;
+}
+function fcPage(){
+  const P = fcPlan(), app = S.plan.app, site = fcSiteFwd();
+  const src = (k, t, dis) => `<button type="button" class="rchip${P.src === k ? ' on' : ''}" data-fcsrc="${k}" ${dis ? 'disabled' : ''}>${t}</button>`;
+  const gs = [];
+  if (app && app.years){ const ks = Object.keys(app.years).map(Number).sort((a, b) => a - b), a = ks[1] ?? ks[0], b = ks[ks.length - 1]; if (b > a && app.years[a] > 0) gs.push(['שמרני', +((Math.pow(app.years[b] / app.years[a], 1 / (b - a)) - 1) * 100).toFixed(1), 'הקצב בתחזית השנתית של האפליקציה']); }
+  if (app && app.g5) gs.push(['בסיס', app.g5, 'צמיחת הדיבידנד ב-5 השנים האחרונות']);
+  if (app && app.g12) gs.push(['אופטימי', app.g12, 'צמיחת הדיבידנד ב-12 החודשים האחרונים']);
+  if (!gs.length) gs.push(['שמרני', 3, ''], ['בסיס', 5, ''], ['אופטימי', 8, '']);
+  const py = (() => { const {pos} = compute(); const v = portYield(Object.values(pos).filter(p => p.qty > 0 && p.cur !== 'ILS')); return v ? v * 100 : null; })();
+  const appBox = app ? `<div class="ins-grid fcapp">
+      ${app.fwd ? `<div class="ins"><div class="lbl">12 החודשים הבאים</div><div class="main" dir="ltr">${fmt(app.fwd, 'USD', 0)}</div><div class="subv">${fmt(app.fwd / 12, 'USD', 0)} בממוצע לחודש</div></div>` : ''}
+      ${app.yld ? `<div class="ins"><div class="lbl">תשואת דיבידנד</div><div class="main" dir="ltr">${app.yld}%</div><div class="subv">${app.yoc ? `על העלות ${app.yoc}%` : ''}</div></div>` : ''}
+      ${app.g12 ? `<div class="ins"><div class="lbl">צמיחה ב-12 חודשים</div><div class="main" dir="ltr">${app.g12}%</div><div class="subv">${app.g5 ? `ב-5 שנים ${app.g5}% בשנה` : ''}</div></div>` : ''}
+      ${gs[0] && gs[0][0] === 'שמרני' && app.years ? `<div class="ins"><div class="lbl">הקצב בתחזית השנתית</div><div class="main" dir="ltr">${gs[0][1]}%</div><div class="subv">בשנה, לפי האפליקציה</div></div>` : ''}
+    </div><div class="hint" style="margin:8px 0 0">הנתונים מהאפליקציה שלך, כבר נטו אחרי מס.</div>` : '';
+  return `<div class="panel fc" id="fc"><div class="toolbar"><h2>דיבידנדים: תחזית לעתיד</h2></div>
+    ${appBox}
+    <div class="fcgrid">
+      <div class="fcset">
+        <div class="fcrow"><span class="fl">ההכנסה של היום (12 חודשים, נטו)</span><div class="rchips">${src('site', 'לפי האתר', !site)}${src('app', 'לפי האפליקציה', !(app && app.fwd))}${src('manual', 'ידני')}</div>
+          ${P.src === 'manual' ? `<input class="fcin" data-fc="base" type="number" min="0" step="10" value="${esc(P.base || '')}" placeholder="$ בשנה">` : `<div class="nm">${fmt(fcBase(P), 'USD', 0)} בשנה${P.src === 'site' ? ' · לפי הדיבידנד האחרון של כל מניה, אחרי 25% מס' : ''}</div>`}</div>
+        <div class="fcrow"><span class="fl">צמיחת הדיבידנד בשנה</span><div class="rchips">${gs.map(([t, v, tip]) => `<button type="button" class="rchip${+P.g === +v ? ' on' : ''}" data-fcg="${v}" title="${esc(tip)}">${t} ${v}%</button>`).join('')}</div>
+          <label class="fcnum"><input class="fcin" data-fc="g" type="number" step="0.1" value="${esc(P.g)}"> %</label></div>
+        <div class="fcrow"><span class="fl">תשואת הדיבידנד של הכסף החדש (ברוטו)</span><label class="fcnum"><input class="fcin" data-fc="y" type="number" step="0.1" min="0" value="${esc(P.y)}"> %</label>
+          <div class="nm">מניות וקרנות דיבידנד: בדרך כלל 3%–4%${py ? ` · התיק שלך היום ${py.toFixed(2)}%` : ''}</div></div>
+        <div class="fcrow fcchk"><label class="chk"><input type="checkbox" class="fcin" data-fc="tax" ${P.tax ? 'checked' : ''}> לנכות 25% מס מהדיבידנד של הכסף החדש</label>
+          <label class="chk"><input type="checkbox" class="fcin" data-fc="drip" ${P.drip ? 'checked' : ''}> השקעה מחדש של הדיבידנדים</label></div>
+        <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fcy="${n}">${n}</button>`).join('')}</div></div>
+      </div>
+      <div class="fcsl">
+        <label class="fcs"><span class="fl">אם אכניס עוד עכשיו</span><b id="fcExtraV" dir="ltr">${fmt(+P.extra, 'USD', 0)}</b>
+          <input type="range" class="fcin" data-fc="extra" min="0" max="500000" step="1000" value="${esc(P.extra)}"></label>
+        <label class="fcs"><span class="fl">ועוד כל חודש</span><b id="fcMonthlyV" dir="ltr">${fmt(+P.monthly, 'USD', 0)}</b>
+          <input type="range" class="fcin" data-fc="monthly" min="0" max="10000" step="100" value="${esc(P.monthly)}"></label>
+        <div id="fcOut">${fcOut(P)}</div>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:12px">הערכה בלבד: דיבידנדים יכולים לרדת או להיעצר, והשער משתנה. החישוב: ההכנסה של היום גדלה בקצב הצמיחה שבחרת. כל דולר חדש קונה דיבידנד לפי התשואה שבחרת, והוא גדל באותו קצב. בהשקעה מחדש, הדיבידנדים קונים עוד מניות כל חודש.</p>
+  </div>`;
+}
+function fcOut(P){
+  const r = fcRun(P), Y = r.years, last = Y[Y.length - 1], now = r.B0 / 12, plus = r.N0 / 12, total = now + plus;
+  const fut = (last.runB + last.runN) / 12, sum = Y.reduce((a, x) => a + x.base + x.add, 0), yr0 = new Date().getFullYear();
+  const max = Math.max(fut, total, 1);
+  const bar = (lbl, a, b, sub) => `<div class="fcbar"><div class="fbl"><span>${lbl}</span><b dir="ltr">${fmt(a + b, 'USD', 0)}</b></div>
+    <div class="ftrack"><span class="fa" style="width:${(a / max * 100).toFixed(2)}%"></span><span class="fb" style="width:${(b / max * 100).toFixed(2)}%"></span></div><div class="nm">${sub}</div></div>`;
+  // yearly chart: stacked bars, today's income (growing) + what the new money adds
+  const W = 640, H = 220, L = 6, Rr = 46, T = 18, Bm = 24, n = Y.length, bw = (W - L - Rr) / n;
+  const top = Math.max(...Y.map(x => x.base + x.add), 1);
+  const step = Math.pow(10, Math.floor(Math.log10(top / 4))), nice = [1, 2, 2.5, 5, 10].map(m => m * step).find(m => top / m <= 5) || step * 10, hi = Math.ceil(top / nice) * nice;
+  const yv = v => T + (1 - v / hi) * (H - T - Bm);
+  let g = '';
+  for (let v = 0; v <= hi + 1e-9; v += nice) g += `<line x1="${L}" x2="${W - Rr}" y1="${yv(v).toFixed(1)}" y2="${yv(v).toFixed(1)}" class="hg"/><text x="${W - Rr + 6}" y="${(yv(v) + 4).toFixed(1)}" class="ht">${fcK(v)}</text>`;
+  const every = n <= 12 ? 1 : n <= 20 ? 2 : 5;
+  const bars = Y.map((x, i) => { const x0 = L + i * bw + bw * 0.15, w = Math.max(bw * 0.7, 2), yb = yv(x.base), ya = yv(x.base + x.add), lab = (i + 1) % every === 0 || i === 0;
+    return `<g class="fcb"><title>${yr0 + x.t}: ${fmt(x.base + x.add, 'USD', 0)} (${fmt((x.base + x.add) / 12, 'USD', 0)} לחודש)${x.add > 0.5 ? ` · מזה ${fmt(x.add, 'USD', 0)} מהכסף החדש` : ''}</title>
+      <rect x="${x0.toFixed(1)}" y="${yb.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(yv(0) - yb, 0).toFixed(1)}" rx="3" fill="var(--c1)"/>
+      ${x.add > 0.5 ? `<rect x="${x0.toFixed(1)}" y="${ya.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(yb - ya - 2, 0).toFixed(1)}" rx="3" fill="var(--c3)"/>` : ''}
+      ${lab ? `<text x="${(x0 + w / 2).toFixed(1)}" y="${(ya - 5).toFixed(1)}" class="ht" text-anchor="middle">${fcK(x.base + x.add)}</text><text x="${(x0 + w / 2).toFixed(1)}" y="${H - 6}" class="ht" text-anchor="middle">${yr0 + x.t}</text>` : ''}
+      <rect x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${H - T - Bm}" fill="transparent"/></g>`; }).join('');
+  const target = (+P.target || 0);
+  return `<div class="fcbars">
+      ${bar('דיבידנד חודשי היום', now, 0, `${fmt(now * fxRate(), 'ILS', 0)} בחודש`)}
+      ${plus > 0.5 ? bar('עם ההשקעה הנוספת', now, plus, `+${fmt(plus, 'USD', 0)} בחודש מ-${fmt(+P.extra, 'USD', 0)} · ${fmt(total * fxRate(), 'ILS', 0)} בחודש`) : ''}
+      ${bar(`בעוד ${n} שנים (${yr0 + n})`, last.runB / 12, last.runN / 12, `${fmt(fut * fxRate(), 'ILS', 0)} בחודש בשער של היום${last.put ? ` · הכנסת ${fmt(last.put, 'USD', 0)} כסף חדש` : ''}`)}
+    </div>
+    <div class="hleg" style="margin-top:12px"><span><i style="background:var(--c1)"></i>ההכנסה של היום, עם צמיחה</span>${Y.some(x => x.add > 0.5) ? '<span><i style="background:var(--c3)"></i>מהכסף החדש</span>' : ''}</div>
+    <svg viewBox="0 0 ${W} ${H}" class="hchart fcchart" role="img" aria-label="דיבידנד שנתי צפוי">${g}${bars}</svg>
+    <div class="fcsum"><div><div class="lbl">סה"כ דיבידנדים ב-${n} השנים</div><div class="v" dir="ltr">${fmt(sum, 'USD', 0)}</div></div>
+      <div><div class="lbl">בשנה ה-${n}</div><div class="v" dir="ltr">${fmt(last.base + last.add, 'USD', 0)}</div></div>
+      <div><div class="lbl">כדי להגיע ל-${fmt(1000, 'USD', 0)} בחודש עכשיו</div><div class="v" dir="ltr">${r.y > 0 ? (now >= 1000 ? 'כבר שם' : fmt((12000 - r.B0) / r.y, 'USD', 0)) : '—'}</div><div class="nm">השקעה נוספת בתשואה שבחרת</div></div></div>`;
+}
+app.addEventListener('input', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('fcin') || t.type === 'checkbox') return;
+  const P = fcPlan(), k = t.dataset.fc, v = parseFloat(t.value);
+  if (!(v >= 0) && k !== 'g') return;
+  P[k] = isNaN(v) ? 0 : v;
+  const o = document.getElementById('fcOut'); if (o) o.innerHTML = fcOut(P);
+  const lb = document.getElementById(k === 'extra' ? 'fcExtraV' : k === 'monthly' ? 'fcMonthlyV' : ''); if (lb) lb.textContent = fmt(P[k], 'USD', 0);
+  app.querySelectorAll('[data-fcg]').forEach(b => b.classList.toggle('on', +b.dataset.fcg === +P.g));
+  const hv = app.querySelector('.hero-val'); if (hv && VIEW === 'fc') hv.outerHTML = fcHeroVal();
+  save();
+});
+app.addEventListener('change', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('fcin')) return;
+  const P = fcPlan();
+  if (t.type === 'checkbox'){ P[t.dataset.fc] = t.checked; render(true); save(); }
+  else if (t.dataset.fc === 'base'){ render(true); }
+});
+app.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-fcsrc],[data-fcg],[data-fcy]'); if (!b) return;
+  const P = fcPlan();
+  if (b.dataset.fcsrc){ P.src = b.dataset.fcsrc; if (P.src === 'manual' && !P.base) P.base = Math.round(fcBase({...P, src: 'site'})); }
+  if (b.dataset.fcg) P.g = +b.dataset.fcg;
+  if (b.dataset.fcy) P.years = +b.dataset.fcy;
+  render(true); save();
+});
 
 // ---- portfolio value over time + S&P 500 comparison (weekly prices from history.json, made by the GitHub Action) ----
 const HIST_URL = `https://raw.githubusercontent.com/${REPO}/data/history.json`, LS_HIST = 'portfolio-tracker-history';
@@ -1657,11 +1825,11 @@ function render(keepForm){
         <div class="brand">
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M5 23 L13 15 L18 19 L27 9" fill="none" stroke="#5fe0a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="9" r="2.6" fill="#5fe0a8"/></svg></div>
           <div>
-            <h1>${VIEW === 'nw' ? 'כל הכספים שלי' : 'תיק המניות שלי'}</h1>
-            <div class="sub">${VIEW === 'nw' ? nwSub() : `${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}`}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
+            <h1>${VIEW === 'nw' ? 'כל הכספים שלי' : VIEW === 'fc' ? 'תחזיות לעתיד' : 'תיק המניות שלי'}</h1>
+            <div class="sub">${VIEW === 'nw' ? nwSub() : VIEW === 'fc' ? 'הנחות וחישובים: דיבידנדים, ובהמשך פנסיה ומשכורות' : `${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}`}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
           </div>
         </div>
-        ${VIEW === 'nw' ? nwHeroVal() : `<div class="hero-val">
+        ${VIEW === 'nw' ? nwHeroVal() : VIEW === 'fc' ? fcHeroVal() : `<div class="hero-val">
           <div class="lbl">שווי התיק</div>
           <div class="big">${fmt(tot.value, B)}</div>
           <div class="cost">עלות ${fmt(tot.cost, B)}</div>
@@ -1685,8 +1853,8 @@ function render(keepForm){
         </details>
       </div>
     </header>
-    <nav class="vtabs" role="tablist" aria-label="תצוגה"><button type="button" role="tab" class="vtab${VIEW === 'nw' ? '' : ' on'}" aria-selected="${VIEW !== 'nw'}" data-view="stocks">תיק מניות</button><button type="button" role="tab" class="vtab${VIEW === 'nw' ? ' on' : ''}" aria-selected="${VIEW === 'nw'}" data-view="nw">כל הכספים</button></nav>
-    ${VIEW === 'nw' ? wealthPage() : `
+    <nav class="vtabs" role="tablist" aria-label="תצוגה">${[['stocks', 'תיק מניות'], ['nw', 'כל הכספים'], ['fc', 'תחזיות']].map(([k, t]) => `<button type="button" role="tab" class="vtab${VIEW === k ? ' on' : ''}" aria-selected="${VIEW === k}" data-view="${k}">${t}</button>`).join('')}</nav>
+    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcPage() : `
     ${bankMap ? bankMapPanel() : bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
 
     ${backupBanner()}
@@ -2028,7 +2196,7 @@ app.addEventListener('click', e => {
     try {
       const d = JSON.parse(document.getElementById('backup').value);
       if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
-      S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx}; if (d.nw) S.nw = d.nw;
+      S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx}; if (d.nw) S.nw = d.nw; if (d.plan) S.plan = d.plan;
       render(); setMsg('bmsg','הנתונים שוחזרו', true); save(); refreshQuotes();
     } catch(_){ setMsg('bmsg','הטקסט לא נראה כמו גיבוי תקין'); }
   }
@@ -2313,13 +2481,14 @@ function restoreData(d){
     for (const [sym, st] of Object.entries(d.stocks)) if (!S.stocks[sym]){ S.stocks[sym] = st; added.add(sym); }
     for (const t of d.tx) if (!ids.has(t.id) && added.has(t.sym)) S.tx.push(t);
     const n = added.size;
-    const k = d.nw ? nwMerge(d.nw) : 0;
-    const msg = [n ? `נוספו ${n} ניירות` : '', k ? `נוספו ${k} עדכונים ל"כל הכספים"` : ''].filter(Boolean).join(' · ');
-    if (k) VIEW = 'nw';
+    const k = d.nw ? nwMerge(d.nw) : 0, pl = d.plan && typeof d.plan === 'object';
+    if (pl){ S.plan = S.plan || {}; for (const [key, val] of Object.entries(d.plan)) S.plan[key] = Object.assign({}, S.plan[key] || {}, val); }
+    const msg = [n ? `נוספו ${n} ניירות` : '', k ? `נוספו ${k} עדכונים ל"כל הכספים"` : '', pl ? 'נטענו הנחות לתחזיות' : ''].filter(Boolean).join(' · ');
+    if (k) VIEW = 'nw'; else if (pl) VIEW = 'fc';
     render(); setMsg('bmsg', msg || 'כל מה שבקובץ כבר קיים', !!msg); save();
     return;
   }
-  S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx}; if (d.nw) S.nw = d.nw;
+  S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx}; if (d.nw) S.nw = d.nw; if (d.plan) S.plan = d.plan;
   render(); setMsg('bmsg','הנתונים שוחזרו', true); save(); refreshQuotes();
 }
 app.addEventListener('change', e => {
