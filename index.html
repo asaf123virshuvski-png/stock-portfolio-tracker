@@ -408,6 +408,15 @@ td.total{min-width:96px}
 .fcsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
 .fcsum > div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
 .fcsum .lbl{font-size:12.5px;color:var(--muted)}
+.fsfacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fsfacts div{display:grid;gap:2px;font-size:12.5px;color:var(--muted)}
+.fsfacts b{font-size:17px;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.fsr{display:flex;gap:10px;flex-wrap:wrap}
+.fsr input{width:76px}
+.fsn span{font-size:13px;color:var(--muted);font-weight:500}
+.fsn input{width:80px;padding:6px 8px;direction:ltr}
+i.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
+.fswrap{position:relative}
 .fcsum .v{font-size:18px;font-weight:600;text-align:right}
 @media (prefers-reduced-motion: reduce){.ftrack span{transition:none}}
 .nwfoot td{border-bottom:0;background:var(--accent-soft)}
@@ -1261,6 +1270,114 @@ app.addEventListener('click', e => {
   render(true); save();
 });
 
+// ---- "תחזיות" part 2: salary, saving from it, and how the savings grow at a few returns ----
+// S.plan.sal = {salary, pct, sg, start: 'nw'|'site'|'manual', startAmt, years, r: [3 returns %], inf, real, addDiv}
+const FS_DEF = {salary: 15000, pct: 20, sg: 3, start: 'nw', startAmt: 0, years: 20, r: [4, 7, 10], inf: 2.5, real: false, addDiv: false};
+const fsPlan = () => { S.plan = S.plan || {}; S.plan.sal = Object.assign({}, FS_DEF, S.plan.sal || {}); if (!Array.isArray(S.plan.sal.r) || S.plan.sal.r.length !== 3) S.plan.sal.r = FS_DEF.r.slice(); return S.plan.sal; };
+const fsNw = () => { const L = nwSorted()[0]; return L && S.nw && S.nw.acc.length ? Math.round(nwSum(L)) : null; };
+function fsStart(P){
+  if (P.start === 'manual') return Number(P.startAmt) || 0;
+  if (P.start === 'site') return siteValueIls();
+  return fsNw() ?? siteValueIls();
+}
+const FS_COL = ['var(--c2)', 'var(--c1)', 'var(--c3)'];
+function fsRun(P){
+  const Y = Math.max(1, Math.min(45, Number(P.years) || 20)), start = fsStart(P), inf = (Number(P.inf) || 0) / 100;
+  const dv = P.addDiv ? fcRun(Object.assign({}, fcPlan(), {years: Y})).years : null;
+  const lines = P.r.map(r => { const rm = Math.pow(1 + (Number(r) || 0) / 100, 1 / 12) - 1; let b = start; const pts = [start];
+    let sal = Number(P.salary) || 0;
+    for (let t = 1; t <= Y; t++){
+      for (let m = 0; m < 12; m++){ b = b * (1 + rm) + sal * (Number(P.pct) || 0) / 100 + (dv ? (dv[t - 1].base + dv[t - 1].add) / 12 * fxRate() : 0); }
+      sal *= 1 + (Number(P.sg) || 0) / 100; pts.push(b);
+    }
+    return pts; });
+  let put = start, sal = Number(P.salary) || 0; const puts = [start];
+  for (let t = 1; t <= Y; t++){ put += sal * (Number(P.pct) || 0) / 100 * 12 + (dv ? (dv[t - 1].base + dv[t - 1].add) * fxRate() : 0); sal *= 1 + (Number(P.sg) || 0) / 100; puts.push(put); }
+  const defl = t => P.real ? Math.pow(1 + inf, t) : 1;
+  return {Y, start, lines: lines.map(l => l.map((v, t) => v / defl(t))), puts: puts.map((v, t) => v / defl(t)), salEnd: sal / (1 + (Number(P.sg) || 0) / 100) / defl(Y)};
+}
+let FSCH = null;
+function fsOut(P){
+  const r = fsRun(P), Y = r.Y, yr0 = new Date().getFullYear(), save = (Number(P.salary) || 0) * (Number(P.pct) || 0) / 100;
+  const W = 640, H = 240, L = 6, Rr = 54, T = 12, Bm = 24;
+  const all = [...r.lines.flat(), ...r.puts], hiR = Math.max(...all, 1);
+  const step = Math.pow(10, Math.floor(Math.log10(hiR / 4))), nice = [1, 2, 2.5, 5, 10].map(m => m * step).find(m => hiR / m <= 5) || step * 10, hi = Math.ceil(hiR / nice) * nice;
+  const x = t => L + t / Y * (W - L - Rr), y = v => T + (1 - v / hi) * (H - T - Bm);
+  let g = '';
+  for (let v = 0; v <= hi + 1e-9; v += nice) g += `<line x1="${L}" x2="${W - Rr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="hg"/><text x="${W - Rr + 6}" y="${(y(v) + 4).toFixed(1)}" class="ht">${nk(v)}</text>`;
+  const every = Y <= 10 ? 2 : Y <= 20 ? 5 : 10;
+  for (let t = 0; t <= Y; t += every) g += `<text x="${x(t).toFixed(1)}" y="${H - 6}" class="ht" text-anchor="middle">${yr0 + t}</text>`;
+  const path = pts => pts.map((v, t) => (t ? 'L' : 'M') + x(t).toFixed(1) + ' ' + y(v).toFixed(1)).join('');
+  FSCH = {r, Y, yr0, x0: L, w: W - L - Rr, vw: W};
+  const last = r.lines.map(l => l[Y]);
+  return `<div class="fsfacts"><div><span>חיסכון חודשי</span><b dir="ltr">${fmt(save, 'ILS', 0)}</b></div><div><span>נקודת פתיחה</span><b dir="ltr">${fmt(r.start, 'ILS', 0)}</b></div><div><span>שכר בעוד ${Y} שנים</span><b dir="ltr">${fmt(r.salEnd, 'ILS', 0)}</b></div></div>
+    <div class="hleg" style="margin-top:12px">${P.r.map((v, i) => `<span><i style="background:${FS_COL[i]}"></i>תשואה ${v}%</span>`).join('')}<span><i class="dash"></i>מה שהכנסת</span></div>
+    <div class="fswrap"><svg viewBox="0 0 ${W} ${H}" class="hchart fcchart" role="img" aria-label="צבירת החיסכון">${g}
+      <path d="${path(r.puts)}" class="hl hc"/>${r.lines.map((l, i) => `<path d="${path(l)}" class="hl" style="stroke:${FS_COL[i]}"/>`).join('')}
+      <line class="hx" x1="0" x2="0" y1="${T}" y2="${H - Bm}" style="display:none"/>
+      <rect x="0" y="${T}" width="${W}" height="${H - T - Bm}" fill="transparent" class="fshit"/></svg><div class="htip" hidden></div></div>
+    <div class="fcsum">${last.map((v, i) => `<div><div class="lbl"><i class="sw" style="background:${FS_COL[i]}"></i>בעוד ${Y} שנים, ${P.r[i]}%</div><div class="v" dir="ltr">${fmt(v, 'ILS', 0)}</div><div class="nm">${fmt(v / fxRate(), 'USD', 0)} · משיכה של 4% בשנה: ${fmt(v * 0.04 / 12, 'ILS', 0)} לחודש</div></div>`).join('')}
+      <div><div class="lbl">מה שהכנסת</div><div class="v" dir="ltr">${fmt(r.puts[Y], 'ILS', 0)}</div><div class="nm">כולל נקודת הפתיחה${P.addDiv ? ' והדיבידנדים' : ''}</div></div></div>
+    ${P.real ? `<div class="hint">הכול בכסף של היום (אחרי אינפלציה של ${P.inf}% בשנה).</div>` : ''}`;
+}
+function fsPage(){
+  const P = fsPlan(), nw = fsNw();
+  const chip = (k, t, dis) => `<button type="button" class="rchip${P.start === k ? ' on' : ''}" data-fsstart="${k}" ${dis ? 'disabled' : ''}>${t}</button>`;
+  const num = (k, lbl, step, suf) => `<label class="fcnum fsn"><span>${lbl}</span><input class="fsin" data-fs="${k}" type="number" step="${step}" value="${esc(P[k])}">${suf || ''}</label>`;
+  return `<div class="panel fc" id="fs"><div class="toolbar"><h2>שכר וחיסכון: לאן זה מגיע</h2></div>
+    <div class="fcgrid">
+      <div class="fcset">
+        <div class="fcrow"><span class="fl">שכר חודשי נטו (₪)</span><input class="fsin" data-fs="salary" type="number" step="100" min="0" value="${esc(P.salary)}"></div>
+        <label class="fcs"><span class="fl">כמה מהשכר לחסוך</span><b id="fsPctV" dir="ltr">${P.pct}% · ${fmt((Number(P.salary) || 0) * P.pct / 100, 'ILS', 0)}</b>
+          <input type="range" class="fsin" data-fs="pct" min="0" max="80" step="1" value="${esc(P.pct)}"></label>
+        <div class="fcrow">${num('sg', 'עליית שכר בשנה', '0.5', ' %')}</div>
+        <div class="fcrow"><span class="fl">נקודת פתיחה</span><div class="rchips">${chip('nw', 'כל הכספים', nw == null)}${chip('site', 'המניות באתר')}${chip('manual', 'ידני')}</div>
+          ${P.start === 'manual' ? `<input class="fsin" data-fs="startAmt" type="number" min="0" step="1000" value="${esc(P.startAmt || '')}" placeholder="₪">` : `<div class="nm">${fmt(fsStart(P), 'ILS', 0)}</div>`}</div>
+        <div class="fcrow"><span class="fl">תשואות להשוואה (% בשנה)</span><div class="fsr">${P.r.map((v, i) => `<label class="fcnum"><i class="sw" style="background:${FS_COL[i]}"></i><input class="fsin" data-fs="r${i}" type="number" step="0.5" value="${esc(v)}"></label>`).join('')}</div>
+          <div class="nm">למשל: פיקדון/אג"ח 3%–4% · תיק מאוזן 5%–6% · מדד מניות לאורך שנים 7%–10% (לפני מס ודמי ניהול)</div></div>
+        <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[10, 15, 20, 25, 30, 40].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fsy="${n}">${n}</button>`).join('')}</div></div>
+        <div class="fcrow fcchk"><label class="chk"><input type="checkbox" class="fsin" data-fs="real" ${P.real ? 'checked' : ''}> להציג בכסף של היום, אחרי אינפלציה</label>${P.real ? num('inf', 'אינפלציה בשנה', '0.1', ' %') : ''}
+          <label class="chk"><input type="checkbox" class="fsin" data-fs="addDiv" ${P.addDiv ? 'checked' : ''}> להוסיף לחיסכון גם את הדיבידנדים מהתחזית למעלה</label></div>
+      </div>
+      <div class="fcsl"><div id="fsOut">${fsOut(P)}</div></div>
+    </div>
+    <p class="hint" style="margin-top:12px">הערכה בלבד: תשואה בפועל משתנה משנה לשנה ויכולה להיות שלילית. החישוב חודשי: החיסכון נכנס כל חודש, השכר עולה פעם בשנה, והתשואה מצטברת. "משיכה של 4%" הוא כלל אצבע נפוץ לכמה אפשר למשוך כל שנה מחיסכון גדול בלי לגמור אותו מהר.</p>
+  </div>`;
+}
+function fsHover(ev){
+  const wrap = app.querySelector('.fswrap'); if (!wrap || !FSCH) return;
+  const hit = ev.target.closest && ev.target.closest('.fshit'), tip = wrap.querySelector('.htip'), line = wrap.querySelector('.hx');
+  if (!hit){ tip.hidden = true; line.style.display = 'none'; return; }
+  const R = hit.ownerSVGElement.getBoundingClientRect(), {r, Y, yr0, x0, w, vw} = FSCH, sx = (ev.clientX - R.left) * vw / R.width;
+  const t = Math.max(0, Math.min(Y, Math.round((sx - x0) / w * Y))), px = x0 + t / Y * w, P = fsPlan();
+  line.setAttribute('x1', px); line.setAttribute('x2', px); line.style.display = '';
+  tip.innerHTML = `<b>${yr0 + t}</b>${r.lines.map((l, i) => `<div><i style="background:${FS_COL[i]}"></i>${P.r[i]}%: ${fmt(l[t], 'ILS', 0)}</div>`).join('')}<div><i class="dash"></i>הכנסת ${fmt(r.puts[t], 'ILS', 0)}</div>`;
+  tip.hidden = false;
+  const left = px / vw * R.width; tip.style.left = Math.min(Math.max(left - tip.offsetWidth / 2, 0), R.width - tip.offsetWidth) + 'px';
+}
+app.addEventListener('pointermove', fsHover);
+app.addEventListener('pointerleave', () => fsHover({target: app}), true);
+app.addEventListener('input', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('fsin') || t.type === 'checkbox') return;
+  const P = fsPlan(), k = t.dataset.fs, v = parseFloat(t.value); if (isNaN(v)) return;
+  if (/^r\d$/.test(k)) P.r[+k[1]] = v; else P[k] = v;
+  const o = document.getElementById('fsOut'); if (o) o.innerHTML = fsOut(P);
+  const pv = document.getElementById('fsPctV'); if (pv) pv.textContent = `${P.pct}% · ${fmt((Number(P.salary) || 0) * P.pct / 100, 'ILS', 0)}`;
+  save();
+});
+app.addEventListener('change', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('fsin')) return;
+  if (t.type === 'checkbox'){ fsPlan()[t.dataset.fs] = t.checked; render(true); save(); }
+  else if (/^r\d$/.test(t.dataset.fs)) render(true);
+});
+app.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-fsstart],[data-fsy]'); if (!b) return;
+  const P = fsPlan();
+  if (b.dataset.fsstart){ P.start = b.dataset.fsstart; if (P.start === 'manual' && !P.startAmt) P.startAmt = fsStart({...P, start: 'nw'}); }
+  if (b.dataset.fsy) P.years = +b.dataset.fsy;
+  render(true); save();
+});
+
 // ---- portfolio value over time + S&P 500 comparison (weekly prices from history.json, made by the GitHub Action) ----
 const HIST_URL = `https://raw.githubusercontent.com/${REPO}/data/history.json`, LS_HIST = 'portfolio-tracker-history';
 let HIST = null, histRange = 'all', HCH = null;
@@ -1826,7 +1943,7 @@ function render(keepForm){
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M5 23 L13 15 L18 19 L27 9" fill="none" stroke="#5fe0a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="9" r="2.6" fill="#5fe0a8"/></svg></div>
           <div>
             <h1>${VIEW === 'nw' ? 'כל הכספים שלי' : VIEW === 'fc' ? 'תחזיות לעתיד' : 'תיק המניות שלי'}</h1>
-            <div class="sub">${VIEW === 'nw' ? nwSub() : VIEW === 'fc' ? 'הנחות וחישובים: דיבידנדים, ובהמשך פנסיה ומשכורות' : `${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}`}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
+            <div class="sub">${VIEW === 'nw' ? nwSub() : VIEW === 'fc' ? 'הנחות וחישובים: דיבידנדים, שכר וחיסכון' : `${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}`}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
           </div>
         </div>
         ${VIEW === 'nw' ? nwHeroVal() : VIEW === 'fc' ? fcHeroVal() : `<div class="hero-val">
@@ -1854,7 +1971,7 @@ function render(keepForm){
       </div>
     </header>
     <nav class="vtabs" role="tablist" aria-label="תצוגה">${[['stocks', 'תיק מניות'], ['nw', 'כל הכספים'], ['fc', 'תחזיות']].map(([k, t]) => `<button type="button" role="tab" class="vtab${VIEW === k ? ' on' : ''}" aria-selected="${VIEW === k}" data-view="${k}">${t}</button>`).join('')}</nav>
-    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcPage() : `
+    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcPage() + fsPage() : `
     ${bankMap ? bankMapPanel() : bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
 
     ${backupBanner()}
