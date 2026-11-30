@@ -1241,7 +1241,7 @@ function fcPage(){
       </div>
       <div class="fcsl">
         <label class="fcs"><span class="fl">אם אכניס עוד עכשיו</span><b id="fcExtraV" dir="ltr">${fmt(+P.extra, 'USD', 0)}</b>
-          <input type="range" class="fcin" data-fc="extra" min="0" max="500000" step="1000" value="${esc(P.extra)}"></label>
+          <input type="range" class="fcin" data-fc="extra" min="0" max="100000" step="100" value="${esc(P.extra)}"></label>
         <label class="fcs"><span class="fl">ועוד כל חודש</span><b id="fcMonthlyV" dir="ltr">${fmt(+P.monthly, 'USD', 0)}</b>
           <input type="range" class="fcin" data-fc="monthly" min="0" max="10000" step="100" value="${esc(P.monthly)}"></label>
         <div id="fcOut">${fcOut(P)}</div>
@@ -1291,8 +1291,16 @@ app.addEventListener('input', e => {
   const lb = document.getElementById(k === 'extra' ? 'fcExtraV' : k === 'monthly' ? 'fcMonthlyV' : ''); if (lb) lb.textContent = fmt(P[k], 'USD', 0);
   app.querySelectorAll('[data-fcg]').forEach(b => b.classList.toggle('on', +b.dataset.fcg === +P.g));
   const hv = app.querySelector('.hero-val'); if (hv && VIEW === 'fc') hv.outerHTML = fcHeroVal();
-  save();
+  fcLive(); save();
 });
+// while dragging, also refresh the salary and early-retirement panels below (they read the dividend plan), at most once a frame
+let fcLiveQ = 0;
+function fcLive(){
+  if (fcLiveQ) return;
+  fcLiveQ = requestAnimationFrame(() => { fcLiveQ = 0;
+    for (const [id, f] of [['fs', fsPage], ['fi', fiPage]]){ const el = document.getElementById(id); if (el) el.outerHTML = f(); }
+  });
+}
 app.addEventListener('change', e => {
   const t = e.target; if (!t.classList || !t.classList.contains('fcin')) return;
   const P = fcPlan();
