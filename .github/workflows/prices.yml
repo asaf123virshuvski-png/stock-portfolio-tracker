@@ -31,12 +31,21 @@ jobs:
           curl -sfL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/history.json" -o history.json || true
           fresh=$(python3 -c "import json,sys,datetime as d;h=json.load(open('history.json'));t=d.datetime.fromisoformat(h['updated']);print(int((d.datetime.now(d.timezone.utc)-t).total_seconds()<72000))" 2>/dev/null || echo 0)
           if [ "$fresh" != "1" ] || [ "${{ github.event_name }}" != "schedule" ]; then python3 scripts/fetch_history.py symbols.txt history.json universe.txt || true; fi
-      - name: Publish prices.json to the data branch
+      - name: Publish to the data branch, then keep refreshing every 10 minutes while the US market is open
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir out && cp prices.json out/ && { [ -s history.json ] && cp history.json out/ || true; } && cd out
-          git init -q -b data
-          git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Update prices"
-          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          # GitHub runs scheduled workflows late or skips them when busy, so one run covers the next ~50 minutes itself
+          publish() {
+            rm -rf out && mkdir out && cp prices.json out/ && { [ -s history.json ] && cp history.json out/ || true; }
+            ( cd out && git init -q -b data && git add . \
+              && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Update prices" \
+              && git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data )
+          }
+          publish
+          open_now() { [ "$(date -u +%u)" -le 5 ] && [ "$(date -u +%H)" -ge 13 ] && [ "$(date -u +%H)" -lt 21 ]; }
+          end=$((SECONDS + 2900))
+          while open_now && [ $((SECONDS + 600)) -lt $end ]; do
+            sleep 600
+            python3 scripts/fetch_prices.py symbols.txt prices.json universe.txt && publish || true
+          done
