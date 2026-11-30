@@ -872,7 +872,7 @@ const nwParse = x => parseFloat(String(x).replace(/[,\s₪$€]/g, ''));
 const nwNum = v => (Math.round(v * 100) / 100).toLocaleString('en-US', {maximumFractionDigits: 2});
 const nwSorted = () => [...((S.nw && S.nw.snaps) || [])].sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1)); // newest first
 const nwIls = (v, cur, s) => cur === 'USD' ? v * (s.fx || fxRate()) : cur === 'EUR' ? v * (s.eur || eurRate()) : v;
-const nwCurSum = (s, cur) => S.nw.acc.reduce((t, a) => t + (a.cur === cur && a.type !== 'sec' ? Number(s.v[a.id]) || 0 : 0), 0);
+const nwCurSum = (s, cur) => S.nw.acc.reduce((t, a) => t + (a.cur === cur ? Number(s.v[a.id]) || 0 : 0), 0);
 function nwSum(s, pick){ let t = 0; for (const a of S.nw.acc) if (!pick || pick(a)) t += nwIls(Number(s.v[a.id]) || 0, a.cur, s); return t; }
 // the stocks on this site, in shekels: dollar holdings at today's rate + shekel holdings
 // kind: 'usd' = dollar stocks only, 'ils' = shekel stocks only, anything else = all
@@ -883,9 +883,13 @@ const NW_SRC = {usd: 'המניות הדולריות באתר', ils: 'המניו�
 const nwLive = s => !!s && (s.live || s.date === today());
 // the newest row (made with "+ עדכון חדש", or dated today) follows the site's stock values live
 function nwSyncAuto(){
-  const N = S.nw; if (!N || !N.acc.some(a => a.auto)) return;
+  const N = S.nw; if (!N) return;
   const L = nwSorted()[0]; if (!nwLive(L)) return;
   let ch = false;
+  // today's rates on the live row (older rows keep the rate of their own date)
+  const fx = +fxRate().toFixed(4), eur = +eurRate().toFixed(4);
+  if (L.fx !== fx){ L.fx = fx; ch = true; }
+  if (L.eur !== eur && (liveEur || !L.eur)){ L.eur = eur; ch = true; }
   for (const a of N.acc) if (a.auto){ const v = siteValueIn(a); if (L.v[a.id] !== v){ L.v[a.id] = v; ch = true; } }
   if (ch) save();
 }
@@ -965,22 +969,21 @@ function nwTable(N, rows){
   const acc = N.acc, groups = [], gi = [];
   acc.forEach(a => { const g = groups[groups.length - 1]; if (g && g.name === (a.grp || '')) g.n++; else groups.push({name: a.grp || '', n: 1}); gi.push(groups.length - 1); });
   const head = `<thead><tr><th rowspan="2" class="dt">תאריך</th>${groups.map((g, i) => `<th colspan="${g.n}" class="grp${i % 2 ? ' alt' : ''}">${esc(g.name) || '&nbsp;'}</th>`).join('')}
-      <th colspan="3" class="tt">סה"כ</th><th rowspan="2">שינוי</th><th colspan="2" class="tt">שער</th><th rowspan="2">הערות</th><th rowspan="2"></th></tr>
+      <th colspan="4" class="tt">סה"כ</th><th rowspan="2">שינוי</th><th colspan="2" class="tt">שער</th><th rowspan="2">הערות</th><th rowspan="2"></th></tr>
     <tr>${acc.map((a, j) => `<th class="an g${gi[j] % 2}">${esc(a.name)} <span class="cur">${CUR[a.cur] || ''}</span>${a.auto ? ` <span class="auto" title="${esc(NW_SRC[a.auto] || NW_SRC.all)}, מתעדכן חי בשורה העליונה">חי</span>` : ''}</th>`).join('')}
-      <th class="tt" title="כל החשבונות יחד, דולר ויורו מומרים לשקלים">הכול בש"ח</th><th class="tt" title="סכום החשבונות שבדולרים, בלי ני&quot;ע">דולרים</th><th class="tt" title="סכום החשבונות שביורו, בלי ני&quot;ע">יורו</th><th class="tt">$</th><th class="tt">€</th></tr></thead>`;
+      <th class="tt" title="כל החשבונות יחד, דולר ויורו מומרים לשקלים">הכול בש"ח</th><th class="tt" title="רק החשבונות שבשקלים">שקלים</th><th class="tt" title="רק החשבונות שבדולרים (כולל ני&quot;ע דולרי)">דולרים</th><th class="tt" title="רק החשבונות שביורו">יורו</th><th class="tt">$</th><th class="tt">€</th></tr></thead>`;
   const body = rows.map((s, i) => {
     const t = nwSum(s), prev = rows[i + 1], pt = prev ? nwSum(prev) : null, d = pt != null ? t - pt : null;
     return `<tr>
       <td class="dt"><input type="date" class="nwd" data-id="${s.id}:date" value="${esc(s.date)}" aria-label="תאריך"></td>
       ${acc.map((a, j) => `<td class="g${gi[j] % 2}"><input class="nwv" data-id="${s.id}:${a.id}" inputmode="decimal" value="${s.v[a.id] != null ? nwNum(s.v[a.id]) : ''}" placeholder="—" aria-label="${esc(a.name)} ${esc(dmy(s.date))}"${a.auto && i === 0 && nwLive(s) ? ` readonly title="מתעדכן חי מ${esc(NW_SRC[a.auto] || NW_SRC.all)}"` : ''}></td>`).join('')}
-      <td class="num total" title="שווה ערך ${esc(fmt(t / (s.fx || fxRate()), 'USD', 0))} · ${esc(fmt(t / (s.eur || eurRate()), 'EUR', 0))}">${fmt(t, 'ILS', 0)}</td><td class="num">${(u => u ? fmt(u, 'USD', 0) : '—')(nwCurSum(s, 'USD'))}</td><td class="num">${(u => u ? fmt(u, 'EUR', 0) : '—')(nwCurSum(s, 'EUR'))}</td>
+      <td class="num total" title="שווה ערך ${esc(fmt(t / (s.fx || fxRate()), 'USD', 0))} · ${esc(fmt(t / (s.eur || eurRate()), 'EUR', 0))}">${fmt(t, 'ILS', 0)}</td><td class="num">${(u => u ? fmt(u, 'ILS', 0) : '—')(nwCurSum(s, 'ILS'))}</td><td class="num">${(u => u ? fmt(u, 'USD', 0) : '—')(nwCurSum(s, 'USD'))}</td><td class="num">${(u => u ? fmt(u, 'EUR', 0) : '—')(nwCurSum(s, 'EUR'))}</td>
       <td class="num ${cls(d)}">${d != null ? `${sg0(d, 'ILS')}<div class="ch">${pct(pt ? d / Math.abs(pt) : null)}</div>` : ''}</td>
-      <td><input class="nwr" data-id="${s.id}:fx" inputmode="decimal" value="${esc(s.fx || '')}" aria-label="שער דולר"></td>
-      <td><input class="nwr" data-id="${s.id}:eur" inputmode="decimal" value="${esc(s.eur || '')}" aria-label="שער יורו"></td>
+      ${['fx', 'eur'].map(k => `<td><input class="nwr" data-id="${s.id}:${k}" inputmode="decimal" value="${esc(s[k] || '')}" aria-label="${k === 'fx' ? 'שער דולר' : 'שער יורו'}"${i === 0 && nwLive(s) ? ' readonly title="השער של היום, מתעדכן אוטומטית"' : ''}></td>`).join('')}
       <td><input class="nwn" data-id="${s.id}:note" value="${esc(s.note || '')}" placeholder="" aria-label="הערות"></td>
       <td><button type="button" class="link danger" data-nwdel="${s.id}">${nwDel === s.id ? 'בטוח? לחץ שוב' : 'מחק'}</button></td></tr>`;
   }).join('');
-  const L = rows[0], t = nwSum(L), cols = acc.length + 10;
+  const L = rows[0], t = nwSum(L), cols = acc.length + 11;
   const foot = `<tfoot><tr class="nwfoot"><td colspan="${cols}"><div class="nwsum"><span class="l">סה"כ שווה (${esc(dmy(L.date))}):</span>
     <span><b>${fmt(t, 'ILS', 0)}</b></span><span><b>${fmt(t / (L.fx || fxRate()), 'USD', 0)}</b></span><span><b>${fmt(t / (L.eur || eurRate()), 'EUR', 0)}</b></span></div></td></tr></tfoot>`;
   return `<div class="tablewrap"><table class="nwt">${head}<tbody>${body}</tbody>${foot}</table></div>`;
@@ -1029,8 +1032,8 @@ app.addEventListener('pointermove', nwHover);
 app.addEventListener('pointerleave', () => nwHover({target: app}), true);
 function nwCsv(){
   const N = S.nw, rows = nwSorted().reverse(), q = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-  const head = ['תאריך', ...N.acc.map(a => `${a.grp ? a.grp + ' - ' : ''}${a.name} (${a.cur})`), 'סה"כ בש"ח (הכול)', 'סה"כ דולרים', 'סה"כ יורו', 'שער $', 'שער €', 'הערות'];
-  const lines = rows.map(s => { const t = nwSum(s); return [dmy(s.date), ...N.acc.map(a => s.v[a.id] != null ? String(s.v[a.id]) : ''), t.toFixed(0), nwCurSum(s, 'USD').toFixed(0), nwCurSum(s, 'EUR').toFixed(0), String(s.fx || ''), String(s.eur || ''), s.note || '']; });
+  const head = ['תאריך', ...N.acc.map(a => `${a.grp ? a.grp + ' - ' : ''}${a.name} (${a.cur})`), 'סה"כ בש"ח (הכול)', 'סה"כ שקלים', 'סה"כ דולרים', 'סה"כ יורו', 'שער $', 'שער €', 'הערות'];
+  const lines = rows.map(s => { const t = nwSum(s); return [dmy(s.date), ...N.acc.map(a => s.v[a.id] != null ? String(s.v[a.id]) : ''), t.toFixed(0), nwCurSum(s, 'ILS').toFixed(0), nwCurSum(s, 'USD').toFixed(0), nwCurSum(s, 'EUR').toFixed(0), String(s.fx || ''), String(s.eur || ''), s.note || '']; });
   downloadFile('all-money-' + today() + '.csv', '﻿' + [head, ...lines].map(r => r.map(c => q(String(c))).join(',')).join('\n'), 'text/csv;charset=utf-8');
 }
 function setView(v){
