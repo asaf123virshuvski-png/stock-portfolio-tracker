@@ -794,7 +794,7 @@ function tablesFor(L, O, C, SL, ils, B){
     sym: p => p.sym, sec: secKey, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
     value: p => T(p.value, p.cur), unreal: p => p.qty > 0 ? T(p.unreal, p.cur) : null,
     net: p => p.qty > 0 ? T(p.unreal, p.cur) : null, netpct: p => p.qty > 0 ? p.unrealPct : null,
-    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => T(p.div, p.cur), yld: p => p.qty > 0 ? stockYield(p) : null, total: p => T(holdNet(p), p.cur),
+    pct: p => p.qty > 0 ? p.unrealPct : null, div: p => T(p.div, p.cur), yld: p => p.qty > 0 ? stockYield(p) : null, total: p => T(holdNet(p), p.cur), hi: p => (hi3(p) || {}).off ?? null,
   });
   const rows = holdRows.map(p => {
     const badge = p.src === 'live' ? `<span class="badge live">חי</span>` : p.manual ? `<span class="badge man">ידני</span>` : '';
@@ -806,7 +806,7 @@ function tablesFor(L, O, C, SL, ils, B){
       ${ils ? '' : secTd(p.sym)}<td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
       <td class="num">${U(p.avg, p.cur)}</td>
       <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}"${ils ? ' data-ag="1"' : ''} value="${p.price != null ? +(p.price * (ils ? 100 : 1)).toFixed(ils ? 2 : 4) : ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${badge} ${esc(when)}${back}</div></td>
-      <td class="num ${cls(p.dayChg)}">${p.dayChg != null ? pct(p.dayChg) : '—'}</td>
+      ${ils ? '' : hiTd(p)}<td class="num ${cls(p.dayChg)}">${p.dayChg != null ? pct(p.dayChg) : '—'}</td>
       <td class="num">${fmt(p.value, p.cur)}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? fmtSigned(p.unreal, p.cur) : '—'}</td>
       <td class="num ${cls(p.unreal)}">${p.qty>0 ? pct(p.unrealPct) : '—'}</td>
@@ -882,7 +882,7 @@ function tablesFor(L, O, C, SL, ils, B){
       </div>
       ${ils && ilAddOpen ? ilForm() : ''}
       ${L.length ? `<div class="tablewrap"><table class="sticky1">
-        <thead><tr>${th(hk,'sym','מניה')}${ils ? '' : th(hk,'sec','סקטור')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${ils ? '' : th(hk,'yld','תשואת דיבידנד')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
+        <thead><tr>${th(hk,'sym','מניה')}${ils ? '' : th(hk,'sec','סקטור')}${th(hk,'qty','כמות')}${th(hk,'avg','מחיר קנייה ממוצע')}${th(hk,'price','מחיר נוכחי')}${ils ? '' : th(hk,'hi','שיא 3 שנים')}${th(hk,'day','היום')}${th(hk,'value','שווי')}${th(hk,'unreal','רווח/הפסד')}${th(hk,'pct','%')}${th(hk,'net','רווח אחרי 25% מס')}${th(hk,'netpct','% נטו')}${th(hk,'div','סה"כ דיבידנדים')}${ils ? '' : th(hk,'yld','תשואת דיבידנד')}${th(hk,'total','סה"כ רווח נטו')}</tr></thead>
         <tbody>${rows || '<tr><td colspan="${ils ? 12 : 14}" class="empty">כל המניות נמכרו</td></tr>'}</tbody>${holdFoot}</table></div>
         ${ils ? '' : `<div class="hint">המחירים מתעדכנים לבד כל 15 דקות בערך. כדי לקבוע מחיר בעצמך, הקלד אותו בעמודת "מחיר נוכחי". את סך הדיבידנדים שקיבלת מכל מניה מעדכנים ישירות בעמודה האחרונה, מתי שנוח לך (מניות בארה"ב בדולרים). מניות ישראליות מוצגות למטה, באזור "מניות בשקלים".</div>`}
         ${missingSyms().filter(y => y.endsWith('.TA') === ils).length ? `<div class="hint" style="color:var(--warn)">אין עדיין מחיר חי ל-${esc(missingSyms().filter(y => y.endsWith('.TA') === ils).join(', '))}. <a href="${SYMBOLS_EDIT_URL}" target="_blank" rel="noopener">הוסף לרשימת המניות ב-GitHub</a>, שורה לכל סימול, ושמור.</div>` : ''}`
@@ -1600,7 +1600,7 @@ let HIST = null, histRange = 'all', HCH = null;
 try { const h = JSON.parse(localStorage.getItem(LS_HIST) || 'null'); if (h && h.d) HIST = h; } catch(e){}
 async function loadHistory(){
   // a copy saved before the dividend/sector data existed is fetched again right away
-  if (HIST && HIST._got && HIST.div && HIST.sec && Date.now() - HIST._got < 6 * 3600e3) return;
+  if (HIST && HIST._got && HIST.div && HIST.sec && HIST.hi3 && Date.now() - HIST._got < 6 * 3600e3) return;
   try {
     const h = await getJSON(HIST_URL + '?t=' + Math.floor(Date.now() / 3600e3));
     if (h && h.d && h.s){ h._got = Date.now(); HIST = h; try { localStorage.setItem(LS_HIST, JSON.stringify(h)); } catch(e){} safeRender(); }
@@ -1748,6 +1748,16 @@ function exportCsv(){
 
 // ---- dividend details per stock, from Yahoo dividend history (history.json "div", refreshed daily) ----
 const DIV_TAX = 0.25; // US dividends: 25% withheld at source for Israeli residents
+// highest price in the last 3 years (weekly highs from history.json, split-adjusted; today's price counts if it is higher)
+function hi3(p){
+  const h = HIST && HIST.hi3 && HIST.hi3[ySym(p.sym)]; if (!h || !h.p) return null;
+  const top = p.price > h.p ? {p: p.price, d: new Date().toISOString().slice(0, 10)} : h;
+  return {p: top.p, d: top.d, off: p.price ? p.price / top.p - 1 : null};
+}
+function hiTd(p){
+  const h = hi3(p); if (!h) return `<td class="num">—</td>`;
+  return `<td class="num" title="השיא נקבע ב-${esc(dmy(h.d))}">${fmt(h.p, p.cur)}<div class="nm ${h.off != null && h.off > -0.005 ? 'up' : ''}">${h.off == null ? '' : h.off > -0.005 ? 'בשיא' : `${(h.off * 100).toFixed(1)}% מהשיא`}</div></td>`;
+}
 const divInfo = sym => (HIST && HIST.div && HIST.div[ySym(sym)]) || null;
 const freqTxt = n => n >= 11 ? 'חודשי' : n >= 4 ? 'רבעוני' : n >= 2 ? 'חצי שנתי' : n === 1 ? 'שנתי' : '—';
 // expected yearly dividend per share: last payment × payments a year (follows raises faster than the last-12-months sum)
