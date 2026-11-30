@@ -516,7 +516,7 @@ const saveQuoteCache = () => { try { localStorage.setItem(LS_Q, JSON.stringify({
 
 // Prices come from prices.json, which a GitHub Action refreshes every 15 minutes
 // for the symbols listed in symbols.txt. Browsers can't call Yahoo directly (no CORS).
-const REPO = 'asaf123virshuvski-png/stock-portfolio-tracker';
+const REPO = 'my-portfolio-site-And-forecast/stock-portfolio-tracker';
 const DATA_URL = `https://raw.githubusercontent.com/${REPO}/data/prices.json`;
 const SYMBOLS_EDIT_URL = `https://github.com/${REPO}/edit/main/symbols.txt`;
 let dataSyms = null; // symbols the price file covers
