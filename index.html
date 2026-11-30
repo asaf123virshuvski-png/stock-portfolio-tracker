@@ -1445,7 +1445,7 @@ function fiRun(){
   const age = Number(P.age) || 0, blended = (() => { const a = stocks0 + other0; return a ? ((stocks0 * ((Number(P.pg) || 0) + (div.B0 * fx / (stocks0 || 1)) * 100)) + other0 * (Number(P.og) || 0)) / a / 100 : (Number(P.pg) || 0) / 100; })();
   const yrsToCoast = age ? Math.max(0, (Number(P.coastAge) || 60) - age) : null;
   const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
-  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, coast, yrsToCoast, blended, rsY, mult, div0: (div.B0 + div.N0) * fx};
+  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, coast, yrsToCoast, blended, rsY, mult, div0: (div.years[0].base + div.years[0].add) * fx};
 }
 // yearly price growth of one symbol from the weekly history (split-adjusted, dividends not included)
 function fiCagr(sym, yrs){
@@ -1503,7 +1503,7 @@ function fiPage(){
           <li><span>שאר הכספים${fiTip('הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}</span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
           ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות עכשיו, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
-          <li><span>דיבידנד שנתי נטו${fiTip('מהתחזית בחלק "דיבידנדים" למעלה, כולל מהכסף הנוסף. הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
+          <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים" למעלה: הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
           <li><span>גדל כל שנה ב-</span><b dir="ltr">${fcPlan().g}%</b></li>
           <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון" למעלה: השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
           <li><span>עליית שכר בשנה · אינפלציה</span><b dir="ltr">${SP.sg}% · ${SP.inf}%</b></li>
