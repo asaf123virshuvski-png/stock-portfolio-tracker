@@ -417,6 +417,16 @@ td.total{min-width:96px}
 .fsn input{width:80px;padding:6px 8px;direction:ltr}
 i.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
 .fswrap{position:relative}
+.fiset{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 22px;margin:6px 0 10px}
+.fiset .fcrow input[type=number]{max-width:160px}
+.fiset .fsn{flex-wrap:wrap}
+.fifrom{margin:4px 0 14px;line-height:1.6}
+.ficards{margin-bottom:10px}
+.fiprog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:80px}
+.fiprog span{display:block;height:100%;background:var(--c3);border-radius:4px}
+.fiprog.big{height:12px;border-radius:6px;margin:0 0 14px}
+.fit td{vertical-align:top}
+.fit tr.fihit td{background:color-mix(in srgb,var(--c3) 18%,var(--card));font-weight:600}
 .fcsum .v{font-size:18px;font-weight:600;text-align:right}
 @media (prefers-reduced-motion: reduce){.ftrack span{transition:none}}
 .nwfoot td{border-bottom:0;background:var(--accent-soft)}
@@ -1259,7 +1269,7 @@ app.addEventListener('change', e => {
   const t = e.target; if (!t.classList || !t.classList.contains('fcin')) return;
   const P = fcPlan();
   if (t.type === 'checkbox'){ P[t.dataset.fc] = t.checked; render(true); save(); }
-  else if (t.dataset.fc === 'base'){ render(true); }
+  else render(true);
 });
 app.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-fcsrc],[data-fcg],[data-fcy]'); if (!b) return;
@@ -1368,13 +1378,102 @@ app.addEventListener('input', e => {
 app.addEventListener('change', e => {
   const t = e.target; if (!t.classList || !t.classList.contains('fsin')) return;
   if (t.type === 'checkbox'){ fsPlan()[t.dataset.fs] = t.checked; render(true); save(); }
-  else if (/^r\d$/.test(t.dataset.fs)) render(true);
+  else render(true);
 });
 app.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-fsstart],[data-fsy]'); if (!b) return;
   const P = fsPlan();
   if (b.dataset.fsstart){ P.start = b.dataset.fsstart; if (P.start === 'manual' && !P.startAmt) P.startAmt = fsStart({...P, start: 'nw'}); }
   if (b.dataset.fsy) P.years = +b.dataset.fsy;
+  render(true); save();
+});
+
+// ---- "תחזיות" part 3: early retirement (FIRE). Year by year: savings from salary, dividends (reinvested), stock growth, other money ----
+// S.plan.fire = {exp, rule, tax, age, pg, og, ri, years, coastAge, other, otherAmt}
+const FI_DEF = {exp: 20000, rule: 300, tax: true, age: '', pg: 6, og: 3, ri: 1, years: 30, coastAge: 60, other: 'nw', otherAmt: 0};
+const fiPlan = () => { S.plan = S.plan || {}; S.plan.fire = Object.assign({}, FI_DEF, S.plan.fire || {}); return S.plan.fire; };
+const FI_RULES = [[300, 'כלל 300', 25], [4, '4%', 25], [3.5, '3.5%', 1 / 0.035], [3, '3%', 1 / 0.03]];
+const FI_TAX = 1 / (1 - 0.25 * 0.4); // ~+11%: assume about 40% of what is withdrawn is taxable gain
+function fiOther(P, stocks){
+  if (P.other === 'manual') return Number(P.otherAmt) || 0;
+  const nw = fsNw(); return nw != null ? Math.max(0, nw - stocks) : 0;
+}
+function fiRun(){
+  const P = fiPlan(), SP = fsPlan(), DP = fcPlan(), Y = Math.max(5, Math.min(45, Number(P.years) || 30));
+  const mult = (FI_RULES.find(r => r[0] === +P.rule) || FI_RULES[0])[2] * (P.tax ? FI_TAX : 1);
+  const inf = (Number(SP.inf) || 0) / 100, fx = fxRate();
+  const target0 = (Number(P.exp) || 0) * 12 * mult;
+  const stocks0 = siteValueIls(), other0 = fiOther(P, stocks0);
+  const div = fcRun(Object.assign({}, DP, {years: Y, extra: 0, monthly: 0})); // today's holdings only; the extra money is the salary savings below
+  const pg = Math.pow(1 + (Number(P.pg) || 0) / 100, 1 / 12) - 1, og = Math.pow(1 + (Number(P.og) || 0) / 100, 1 / 12) - 1;
+  const rsY = Number(SP.r[P.ri] ?? SP.r[1]) || 0, rs = Math.pow(1 + rsY / 100, 1 / 12) - 1;
+  let s = stocks0, o = other0, v = 0, sal = Number(SP.salary) || 0;
+  const rows = [], yr0 = new Date().getFullYear();
+  for (let t = 1; t <= Y; t++){
+    let dep = 0, dv = 0, gr = 0, d0 = (div.years[t - 1].base) * fx / 12;
+    for (let m = 0; m < 12; m++){
+      const gS = s * pg; s += gS + d0; gr += gS; dv += d0;
+      o += o * og;
+      const dp = sal * (Number(SP.pct) || 0) / 100; v = v * (1 + rs) + dp; dep += dp;
+    }
+    sal *= 1 + (Number(SP.sg) || 0) / 100;
+    const total = s + o + v, target = target0 * Math.pow(1 + inf, t);
+    rows.push({t, year: yr0 + t, dep, dv, gr, s, o, v, total, target, real: total / Math.pow(1 + inf, t), pct: target ? total / target : 0});
+  }
+  const hit = rows.find(r => r.total >= r.target);
+  // Coast FIRE: what is needed today so that, with no more deposits, it grows to the target by the coast age
+  const age = Number(P.age) || 0, blended = (() => { const a = stocks0 + other0; return a ? ((stocks0 * ((Number(P.pg) || 0) + (div.B0 * fx / (stocks0 || 1)) * 100)) + other0 * (Number(P.og) || 0)) / a / 100 : (Number(P.pg) || 0) / 100; })();
+  const yrsToCoast = age ? Math.max(0, (Number(P.coastAge) || 60) - age) : null;
+  const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
+  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, coast, yrsToCoast, blended, rsY, mult, div0: div.B0 * fx};
+}
+function fiPage(){
+  const R = fiRun(), {P, SP, rows, hit, target0, start} = R, age = Number(P.age) || 0, nw = fsNw();
+  const prog = target0 ? Math.min(start / target0, 1) : 0;
+  const chip = (k, v, t) => `<button type="button" class="rchip${String(P[k]) === String(v) ? ' on' : ''}" data-fik="${k}" data-fiv="${v}">${t}</button>`;
+  const num = (k, lbl, step, suf, w) => `<label class="fcnum fsn"><span>${lbl}</span><input class="fiin" data-fi="${k}" type="number" step="${step}" value="${esc(P[k])}" ${w ? `style="width:${w}px"` : ''}>${suf || ''}</label>`;
+  const per = target0 ? (start / R.mult / 12) : 0;
+  const body = rows.map(r => `<tr class="${hit && r.t === hit.t ? 'fihit' : ''}">
+      <td>${r.year}${age ? `<div class="nm">גיל ${age + r.t}</div>` : ''}</td>
+      <td class="num">${fmt(r.dep, 'ILS', 0)}</td><td class="num">${fmt(r.dv, 'ILS', 0)}</td><td class="num">${fmt(r.gr, 'ILS', 0)}</td>
+      <td class="num total">${fmt(r.total, 'ILS', 0)}<div class="nm">בכסף של היום ${fmt(r.real, 'ILS', 0)}</div></td>
+      <td class="num">${fmt(r.target, 'ILS', 0)}</td>
+      <td><div class="fiprog"><span style="width:${Math.min(r.pct * 100, 100).toFixed(1)}%"></span></div><div class="nm">${(r.pct * 100).toFixed(0)}%${r.pct >= 1 ? ' ✓' : ''}</div></td></tr>`).join('');
+  return `<div class="panel fc" id="fi"><div class="toolbar"><h2>פרישה מוקדמת: מתי אגיע ליעד</h2></div>
+    <div class="fiset">
+      <div class="fcrow"><span class="fl">הוצאה חודשית בפרישה (₪, בכסף של היום)</span><input class="fiin" data-fi="exp" type="number" step="500" min="0" value="${esc(P.exp)}"></div>
+      <div class="fcrow"><span class="fl">כלל</span><div class="rchips">${FI_RULES.map(([v, t]) => chip('rule', v, t)).join('')}</div>
+        <label class="chk"><input type="checkbox" class="fiin" data-fi="tax" ${P.tax ? 'checked' : ''}> להוסיף מרווח למס על הרווחים (+11%)</label></div>
+      <div class="fcrow">${num('age', 'הגיל שלי היום', '1', '', 70)}${num('pg', 'עליית המניות בשנה (בלי דיבידנד)', '0.5', ' %')}${num('og', 'תשואת שאר הכספים', '0.5', ' %')}</div>
+      <div class="fcrow"><span class="fl">שאר הכספים (חוץ מהמניות)</span><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>
+        ${P.other === 'manual' ? `<input class="fiin" data-fi="otherAmt" type="number" step="1000" min="0" value="${esc(P.otherAmt || '')}" placeholder="₪">` : `<div class="nm">${nw != null ? `${fmt(R.other0, 'ILS', 0)} (כל הכספים פחות המניות)` : 'אין עדיין נתונים בלשונית "כל הכספים"'}</div>`}</div>
+      <div class="fcrow"><span class="fl">החיסכון מהשכר גדל בתשואה</span><div class="rchips">${SP.r.map((v, i) => chip('ri', i, v + '%')).join('')}</div></div>
+    </div>
+    <div class="fifrom nm">נלקח מלמעלה ומהאתר: מניות ${fmt(R.stocks0, 'ILS', 0)} · דיבידנד שנתי היום ${fmt(R.div0, 'ILS', 0)} נטו, גדל ${fcPlan().g}% בשנה ומושקע מחדש · חיסכון ${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)} בחודש, השכר עולה ${SP.sg}% בשנה · אינפלציה ${SP.inf}% (היעד עולה איתה)</div>
+    <div class="cards ficards">
+      <div class="card"><div class="lbl">היעד (היום)</div><div class="val">${fmt(target0, 'ILS', 0)}</div><div class="small">${fmt(P.exp, 'ILS', 0)} × ${(R.mult * 12).toFixed(0)}</div></div>
+      <div class="card"><div class="lbl">יש לך היום</div><div class="val">${fmt(start, 'ILS', 0)}</div><div class="small"><bdi dir="rtl">${(prog * 100).toFixed(0)}% מהיעד · מספיק להוצאה של ${fmt(per, 'ILS', 0)} בחודש</bdi></div></div>
+      <div class="card ${hit ? 'main nwmain' : ''}"><div class="lbl">מגיע ליעד</div><div class="val">${hit ? hit.year : `אחרי ${R.Y}`}</div><div class="small"><bdi dir="rtl">${hit ? `בעוד ${hit.t} שנים${age ? ` · בגיל ${age + hit.t}` : ''}` : 'לא בטווח השנים'}</bdi></div></div>
+      <div class="card"><div class="lbl">Coast FIRE</div><div class="val">${R.coast != null ? fmt(R.coast, 'ILS', 0) : '—'}</div><div class="small"><bdi dir="rtl">${R.coast != null ? (start >= R.coast ? `כבר שם: גם בלי עוד הפקדות תגיע ליעד בגיל ${P.coastAge}` : `חסר ${fmt(R.coast - start, 'ILS', 0)} כדי להגיע ליעד בגיל ${P.coastAge} בלי עוד הפקדות`) : 'מלא גיל כדי לחשב'}</bdi></div></div>
+    </div>
+    <div class="fiprog big"><span style="width:${(prog * 100).toFixed(1)}%"></span></div>
+    <div class="tablewrap"><table class="fit"><thead><tr><th>שנה</th><th>חיסכון מהשכר</th><th>דיבידנדים</th><th>עליית המניות</th><th>סה"כ כסף</th><th>היעד</th><th>התקדמות</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="rchips" style="margin-top:10px">${[15, 20, 30, 40].map(n => chip('years', n, n + ' שנים')).join('')}</div>
+    <p class="hint" style="margin-top:10px">כללי אצבע ולא ייעוץ: התשואות, הדיבידנדים והאינפלציה לא קבועים, וכדאי לבדוק גם תרחיש פסימי. "סה"כ כסף" כולל את המניות (עלייה + דיבידנדים שמושקעים מחדש), את שאר הכספים ואת החיסכון מהשכר. הפנסיה זמינה רק מגיל 60–67, אז את השנים עד אז צריך לממן מהשאר.</p>
+  </div>`;
+}
+app.addEventListener('change', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('fiin')) return;
+  const P = fiPlan(), k = t.dataset.fi;
+  if (t.type === 'checkbox') P[k] = t.checked;
+  else { const v = parseFloat(t.value); P[k] = isNaN(v) ? '' : v; }
+  render(true); save();
+});
+app.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-fik]'); if (!b) return;
+  const P = fiPlan(), k = b.dataset.fik, v = b.dataset.fiv;
+  P[k] = k === 'other' ? v : +v;
+  if (k === 'other' && v === 'manual' && !P.otherAmt) P.otherAmt = fiOther({other: 'nw'}, siteValueIls());
   render(true); save();
 });
 
@@ -1943,7 +2042,7 @@ function render(keepForm){
           <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M5 23 L13 15 L18 19 L27 9" fill="none" stroke="#5fe0a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="9" r="2.6" fill="#5fe0a8"/></svg></div>
           <div>
             <h1>${VIEW === 'nw' ? 'כל הכספים שלי' : VIEW === 'fc' ? 'תחזיות לעתיד' : 'תיק המניות שלי'}</h1>
-            <div class="sub">${VIEW === 'nw' ? nwSub() : VIEW === 'fc' ? 'הנחות וחישובים: דיבידנדים, שכר וחיסכון' : `${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}`}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
+            <div class="sub">${VIEW === 'nw' ? nwSub() : VIEW === 'fc' ? 'הנחות וחישובים: דיבידנדים, שכר וחיסכון, פרישה מוקדמת' : `${openUS.length} מניות בתיק${closedUS.length ? ` · ${closedUS.length} נמכרו` : ''}`}${syncText() ? ` · ${esc(syncText())}` : ''}</div>
           </div>
         </div>
         ${VIEW === 'nw' ? nwHeroVal() : VIEW === 'fc' ? fcHeroVal() : `<div class="hero-val">
@@ -1971,7 +2070,7 @@ function render(keepForm){
       </div>
     </header>
     <nav class="vtabs" role="tablist" aria-label="תצוגה">${[['stocks', 'תיק מניות'], ['nw', 'כל הכספים'], ['fc', 'תחזיות']].map(([k, t]) => `<button type="button" role="tab" class="vtab${VIEW === k ? ' on' : ''}" aria-selected="${VIEW === k}" data-view="${k}">${t}</button>`).join('')}</nav>
-    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcPage() + fsPage() : `
+    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcPage() + fsPage() + fiPage() : `
     ${bankMap ? bankMapPanel() : bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
 
     ${backupBanner()}
