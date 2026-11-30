@@ -375,13 +375,18 @@ td.total{min-width:96px}
 .nwt .nwsite{padding:2px 4px;font-size:13px}
 .nwt tbody tr:first-child td{font-weight:600}
 .nwacc{display:grid;gap:8px;margin-bottom:12px}
-.nwa{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1fr) 84px auto auto;gap:6px;align-items:center}
+.nwa{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1fr) 84px minmax(0,1.3fr) auto;gap:6px;align-items:center}
 .nwa input,.nwa select{padding:6px 8px}
 .nwa .acts{display:flex;gap:2px;white-space:nowrap}
 .nwa-h{font-size:12px;color:var(--muted)}
 .nwrates{font-size:12.5px;color:var(--muted);display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px}
 .nwrates input{width:80px;padding:4px 8px;direction:ltr}
 .nwwrap{position:relative}
+.nwfoot td{border-bottom:0;background:var(--accent-soft)}
+.nwsum{position:sticky;right:6px;display:inline-flex;gap:18px;flex-wrap:wrap;align-items:baseline;font-size:15px;padding:4px 2px}
+.nwsum .l{color:var(--muted);font-size:13px}
+.nwsum b{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.nwt input[readonly]{color:var(--accent);cursor:default}
 .card.nwmain{background:#1f5f4a;border-color:#1f5f4a;color:#fff}
 .hchart .hl.l2{stroke:var(--c3)} .hchart .hl.l3{stroke:var(--c2)} .hchart .hl.l1{stroke:var(--c1)}
 .hchart circle.pt{stroke:var(--card);stroke-width:2}
@@ -856,7 +861,7 @@ let nwDel = null, nwSplit = 'type', nwAccOpen = false, NWCH = null;
 const NW_TYPES = {cash: 'עו"ש ומזומן', deposit: 'פיקדונות', sec: 'ניירות ערך', pension: 'פנסיה', study: 'קרן השתלמות', gemel: 'קופת גמל', kids: 'חיסכון לילדים', other: 'אחר'};
 const NW_LIQUID = new Set(['cash', 'deposit', 'sec']);
 const NW_TEMPLATE = [
-  ['בנק', 'עו"ש', 'cash', 'ILS'], ['בנק', 'פיקדונות', 'deposit', 'ILS'], ['בנק', 'מט"ח דולר', 'cash', 'USD'], ['בנק', 'מט"ח יורו', 'cash', 'EUR'], ['בנק', 'ני"ע', 'sec', 'ILS', 1],
+  ['בנק', 'עו"ש', 'cash', 'ILS'], ['בנק', 'פיקדונות', 'deposit', 'ILS'], ['בנק', 'מט"ח דולר', 'cash', 'USD'], ['בנק', 'מט"ח יורו', 'cash', 'EUR'], ['בנק', 'ני"ע דולרי', 'sec', 'ILS', 'usd'], ['בנק', 'ני"ע שקלי', 'sec', 'ILS', 'ils'],
   ['חיסכון ארוך טווח', 'פנסיה', 'pension', 'ILS'], ['חיסכון ארוך טווח', 'קרן השתלמות', 'study', 'ILS'], ['חיסכון ארוך טווח', 'קופת גמל להשקעה', 'gemel', 'ILS'],
   ['ילדים', 'חיסכון לכל ילד', 'kids', 'ILS'], ['מזומן', 'מזומן', 'cash', 'ILS'],
 ];
@@ -870,7 +875,18 @@ const nwIls = (v, cur, s) => cur === 'USD' ? v * (s.fx || fxRate()) : cur === 'E
 const nwCurSum = (s, cur) => S.nw.acc.reduce((t, a) => t + (a.cur === cur ? Number(s.v[a.id]) || 0 : 0), 0);
 function nwSum(s, pick){ let t = 0; for (const a of S.nw.acc) if (!pick || pick(a)) t += nwIls(Number(s.v[a.id]) || 0, a.cur, s); return t; }
 // the stocks on this site, in shekels: dollar holdings at today's rate + shekel holdings
-function siteValueIls(){ const {pos} = compute(); let v = 0; for (const p of Object.values(pos)) if (p.qty > 0) v += p.cur === 'ILS' ? p.value : p.value * fxRate(); return Math.round(v); }
+// kind: 'usd' = dollar stocks only, 'ils' = shekel stocks only, anything else = all
+function siteValueIls(kind){ const {pos} = compute(); let v = 0; for (const p of Object.values(pos)) if (p.qty > 0 && (kind === 'usd' ? p.cur !== 'ILS' : kind === 'ils' ? p.cur === 'ILS' : true)) v += p.cur === 'ILS' ? p.value : p.value * fxRate(); return Math.round(v); }
+const NW_SRC = {usd: 'המניות הדולריות באתר', ils: 'המניות השקליות באתר', all: 'כל המניות באתר'};
+const nwLive = s => !!s && (s.live || s.date === today());
+// the newest row (made with "+ עדכון חדש", or dated today) follows the site's stock values live
+function nwSyncAuto(){
+  const N = S.nw; if (!N || !N.acc.some(a => a.auto)) return;
+  const L = nwSorted()[0]; if (!nwLive(L)) return;
+  let ch = false;
+  for (const a of N.acc) if (a.auto){ const v = siteValueIls(a.auto); if (L.v[a.id] !== v){ L.v[a.id] = v; ch = true; } }
+  if (ch) save();
+}
 const nk = v => { const a = Math.abs(v); return (v < 0 ? '-₪' : '₪') + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a)); };
 const sg0 = (v, cur) => (v > 0 ? '+' : '') + fmt(v, cur, 0);
 function nwSub(){
@@ -887,10 +903,12 @@ function nwHeroVal(){
 }
 function nwAddSnap(){
   const N = nwData(), last = nwSorted()[0], v = {};
-  for (const a of N.acc){ if (a.auto) v[a.id] = siteValueIls(); else if (last && last.v[a.id] != null) v[a.id] = last.v[a.id]; }
-  N.snaps.push({id: nwId(), date: today(), v, fx: +fxRate().toFixed(4), eur: +eurRate().toFixed(4), note: ''});
+  for (const s of N.snaps) delete s.live;
+  for (const a of N.acc){ if (a.auto) v[a.id] = siteValueIls(a.auto); else if (last && last.v[a.id] != null) v[a.id] = last.v[a.id]; }
+  N.snaps.push({id: nwId(), date: today(), v, fx: +fxRate().toFixed(4), eur: +eurRate().toFixed(4), note: '', live: 1});
 }
 function wealthPage(){
+  nwSyncAuto();
   const N = S.nw || {acc: [], snaps: []}, rows = nwSorted();
   const rates = `<div class="nwrates">שערים היום: <span dir="ltr">$1 = ₪${fxRate().toFixed(3)}</span> · ${liveEur ? `<span dir="ltr">€1 = ₪${liveEur.toFixed(3)}</span>` : `<label class="chk" for="nwEur">€1 = ₪</label><input id="nwEur" type="number" step="0.001" min="0" value="${esc(+eurRate().toFixed(4))}">`}</div>`;
   if (!N.acc.length) return `<div class="panel welcome"><h2>כל הכספים במקום אחד</h2>
@@ -923,20 +941,20 @@ function wealthPage(){
       ${rates}
       ${nwAccOpen ? nwAccPanel(N) : ''}
       ${rows.length ? nwTable(N, rows) : `<div class="empty">אין עדיין עדכונים. "+ עדכון חדש" מוסיף שורה עם התאריך של היום.</div>`}
-      <p class="hint" style="margin-top:10px">כל שורה היא תמונת מצב. "+ עדכון חדש" מעתיק את הסכומים מהשורה האחרונה${N.acc.some(a => a.auto) ? ' ומכניס את שווי המניות מהאתר' : ''}, ואז משנים רק מה שזז. סכום בדולר או ביורו מוזינים במטבע שלו, והוא מומר לשקלים לפי השער של אותה שורה. הכול נשמר בדפדפן, בגיבוי ובסנכרון יחד עם המניות.</p>
+      <p class="hint" style="margin-top:10px">כל שורה היא תמונת מצב. "+ עדכון חדש" מעתיק את הסכומים מהשורה האחרונה, ואז משנים רק מה שזז.${N.acc.some(a => a.auto) ? ' בחשבונות שמקורם באתר (מסומנים "חי"), השורה העליונה מתעדכנת לבד לפי שווי המניות באתר, עד שמוסיפים שורה חדשה.' : ''} סכום בדולר או ביורו מוזינים במטבע שלו, והוא מומר לשקלים לפי השער של אותה שורה. הכול נשמר בדפדפן, בגיבוי ובסנכרון יחד עם המניות.</p>
     </div>`;
 }
 function nwAccPanel(N){
   const types = t => Object.entries(NW_TYPES).map(([k, v]) => `<option value="${k}" ${t === k ? 'selected' : ''}>${v}</option>`).join('');
   const curs = c => ['ILS', 'USD', 'EUR'].map(k => `<option value="${k}" ${c === k ? 'selected' : ''}>${CUR[k]} ${k === 'ILS' ? 'שקל' : k === 'USD' ? 'דולר' : 'יורו'}</option>`).join('');
   return `<div class="nwacc">
-    <div class="nwa nwa-h"><span>גוף (בנק, בית השקעות)</span><span>שם החשבון</span><span>סוג</span><span>מטבע</span><span></span><span></span></div>
+    <div class="nwa nwa-h"><span>גוף (בנק, בית השקעות)</span><span>שם החשבון</span><span>סוג</span><span>מטבע</span><span>מקור הסכום</span><span></span></div>
     ${N.acc.map((a, i) => `<div class="nwa">
       <input class="nwaf" data-id="${a.id}:grp" value="${esc(a.grp || '')}" placeholder="גוף" aria-label="גוף">
       <input class="nwaf" data-id="${a.id}:name" value="${esc(a.name)}" placeholder="שם החשבון" aria-label="שם החשבון">
       <select class="nwaf" data-id="${a.id}:type" aria-label="סוג">${types(a.type)}</select>
       <select class="nwaf" data-id="${a.id}:cur" aria-label="מטבע" ${a.auto ? 'disabled' : ''}>${curs(a.cur)}</select>
-      <label class="chk" title="השווי של המניות באתר נכנס לבד בכל עדכון חדש"><input type="checkbox" class="nwaf" data-id="${a.id}:auto" ${a.auto ? 'checked' : ''}> המניות מהאתר</label>
+      <select class="nwaf" data-id="${a.id}:auto" aria-label="מקור הסכום" title="סכום שמגיע לבד מהאתר ומתעדכן חי בשורה העליונה"><option value="">מקור: הזנה ידנית</option>${Object.entries(NW_SRC).map(([k, t]) => `<option value="${k}" ${String(a.auto) === k || (k === 'all' && a.auto && !NW_SRC[a.auto]) ? 'selected' : ''}>חי: ${t}</option>`).join('')}</select>
       <span class="acts"><button type="button" class="link" data-nwmove="${a.id}:-1" title="הקדם" ${i ? '' : 'disabled'}>▲</button><button type="button" class="link" data-nwmove="${a.id}:1" title="הזז אחורה" ${i < N.acc.length - 1 ? '' : 'disabled'}>▼</button><button type="button" class="link danger" data-nwdela="${a.id}">${nwDel === 'a:' + a.id ? 'בטוח? לחץ שוב' : 'מחק'}</button></span>
     </div>`).join('')}
     <div><button type="button" class="btn ghost" id="nwAddAcc">+ חשבון חדש</button></div></div>`;
@@ -946,13 +964,13 @@ function nwTable(N, rows){
   acc.forEach(a => { const g = groups[groups.length - 1]; if (g && g.name === (a.grp || '')) g.n++; else groups.push({name: a.grp || '', n: 1}); gi.push(groups.length - 1); });
   const head = `<thead><tr><th rowspan="2" class="dt">תאריך</th>${groups.map((g, i) => `<th colspan="${g.n}" class="grp${i % 2 ? ' alt' : ''}">${esc(g.name) || '&nbsp;'}</th>`).join('')}
       <th colspan="3" class="tt">סה"כ</th><th rowspan="2">שינוי</th><th colspan="2" class="tt">שער</th><th rowspan="2">הערות</th><th rowspan="2"></th></tr>
-    <tr>${acc.map((a, j) => `<th class="an g${gi[j] % 2}">${esc(a.name)} <span class="cur">${CUR[a.cur] || ''}</span>${a.auto ? ' <span class="auto" title="שווי המניות באתר נכנס לבד בכל עדכון חדש">מהאתר</span>' : ''}</th>`).join('')}
+    <tr>${acc.map((a, j) => `<th class="an g${gi[j] % 2}">${esc(a.name)} <span class="cur">${CUR[a.cur] || ''}</span>${a.auto ? ` <span class="auto" title="${esc(NW_SRC[a.auto] || NW_SRC.all)}, מתעדכן חי בשורה העליונה">חי</span>` : ''}</th>`).join('')}
       <th class="tt" title="כל החשבונות יחד, דולר ויורו מומרים לשקלים">הכול בש"ח</th><th class="tt" title="סכום החשבונות שבדולרים">דולרים</th><th class="tt" title="סכום החשבונות שביורו">יורו</th><th class="tt">$</th><th class="tt">€</th></tr></thead>`;
   const body = rows.map((s, i) => {
     const t = nwSum(s), prev = rows[i + 1], pt = prev ? nwSum(prev) : null, d = pt != null ? t - pt : null;
     return `<tr>
       <td class="dt"><input type="date" class="nwd" data-id="${s.id}:date" value="${esc(s.date)}" aria-label="תאריך"></td>
-      ${acc.map((a, j) => `<td class="g${gi[j] % 2}"><input class="nwv" data-id="${s.id}:${a.id}" inputmode="decimal" value="${s.v[a.id] != null ? nwNum(s.v[a.id]) : ''}" placeholder="—" aria-label="${esc(a.name)} ${esc(dmy(s.date))}">${a.auto && i === 0 ? `<button type="button" class="link nwsite" data-nwsite="${s.id}:${a.id}" title="עדכן לשווי המניות באתר עכשיו (${esc(fmt(siteValueIls(), 'ILS', 0))})">↻</button>` : ''}</td>`).join('')}
+      ${acc.map((a, j) => `<td class="g${gi[j] % 2}"><input class="nwv" data-id="${s.id}:${a.id}" inputmode="decimal" value="${s.v[a.id] != null ? nwNum(s.v[a.id]) : ''}" placeholder="—" aria-label="${esc(a.name)} ${esc(dmy(s.date))}"${a.auto && i === 0 && nwLive(s) ? ` readonly title="מתעדכן חי מ${esc(NW_SRC[a.auto] || NW_SRC.all)}"` : ''}></td>`).join('')}
       <td class="num total" title="שווה ערך ${esc(fmt(t / (s.fx || fxRate()), 'USD', 0))} · ${esc(fmt(t / (s.eur || eurRate()), 'EUR', 0))}">${fmt(t, 'ILS', 0)}</td><td class="num">${(u => u ? fmt(u, 'USD', 0) : '—')(nwCurSum(s, 'USD'))}</td><td class="num">${(u => u ? fmt(u, 'EUR', 0) : '—')(nwCurSum(s, 'EUR'))}</td>
       <td class="num ${cls(d)}">${d != null ? `${sg0(d, 'ILS')}<div class="ch">${pct(pt ? d / Math.abs(pt) : null)}</div>` : ''}</td>
       <td><input class="nwr" data-id="${s.id}:fx" inputmode="decimal" value="${esc(s.fx || '')}" aria-label="שער דולר"></td>
@@ -960,7 +978,10 @@ function nwTable(N, rows){
       <td><input class="nwn" data-id="${s.id}:note" value="${esc(s.note || '')}" placeholder="" aria-label="הערות"></td>
       <td><button type="button" class="link danger" data-nwdel="${s.id}">${nwDel === s.id ? 'בטוח? לחץ שוב' : 'מחק'}</button></td></tr>`;
   }).join('');
-  return `<div class="tablewrap"><table class="nwt">${head}<tbody>${body}</tbody></table></div>`;
+  const L = rows[0], t = nwSum(L), cols = acc.length + 10;
+  const foot = `<tfoot><tr class="nwfoot"><td colspan="${cols}"><div class="nwsum"><span class="l">סה"כ שווה (${esc(dmy(L.date))}):</span>
+    <span><b>${fmt(t, 'ILS', 0)}</b></span><span><b>${fmt(t / (L.fx || fxRate()), 'USD', 0)}</b></span><span><b>${fmt(t / (L.eur || eurRate()), 'EUR', 0)}</b></span></div></td></tr></tfoot>`;
+  return `<div class="tablewrap"><table class="nwt">${head}<tbody>${body}</tbody>${foot}</table></div>`;
 }
 function nwChart(rows){
   const pts = [...rows].reverse().map(s => { const t = nwSum(s), q = nwSum(s, a => NW_LIQUID.has(a.type)); return {d: s.date, t, q, l: t - q}; });
@@ -1022,7 +1043,7 @@ app.addEventListener('click', e => {
   if (t.dataset.view){ if (t.dataset.view !== VIEW){ setView(t.dataset.view); const n = app.querySelector('.vtabs'); if (n && n.getBoundingClientRect().top < 0) n.scrollIntoView(); } return; }
   if (t.dataset.nwsplit){ nwSplit = t.dataset.nwsplit; render(true); return; }
   const N = S.nw;
-  if (t.id === 'nwTpl'){ const n = nwData(); for (const [grp, name, type, cur, auto] of NW_TEMPLATE) n.acc.push({id: nwId(), grp, name, type, cur, ...(auto ? {auto: 1} : {})}); nwAccOpen = true; render(true); save(); return; }
+  if (t.id === 'nwTpl'){ const n = nwData(); for (const [grp, name, type, cur, auto] of NW_TEMPLATE) n.acc.push({id: nwId(), grp, name, type, cur, ...(auto ? {auto} : {})}); nwAccOpen = true; render(true); save(); return; }
   if (t.id === 'nwAddAcc'){
     const n = nwData(), last = n.acc[n.acc.length - 1];
     n.acc.push({id: nwId(), grp: last ? last.grp || '' : '', name: '', type: 'cash', cur: 'ILS'}); nwAccOpen = true; render(true); save();
@@ -1047,7 +1068,7 @@ app.addEventListener('change', e => {
   const [id, f] = t.dataset.id.split(':');
   if (c.contains('nwaf')){
     const a = N.acc.find(x => x.id === id); if (!a) return;
-    if (f === 'auto'){ if (t.checked){ a.auto = 1; a.cur = 'ILS'; a.type = 'sec'; } else delete a.auto; }
+    if (f === 'auto'){ if (t.value){ a.auto = t.value; a.cur = 'ILS'; a.type = 'sec'; } else delete a.auto; }
     else a[f] = t.value.trim();
   } else {
     const s = N.snaps.find(x => x.id === id); if (!s) return;
