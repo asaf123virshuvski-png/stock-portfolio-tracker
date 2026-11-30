@@ -2261,6 +2261,17 @@ async function onBankFile(input){
 }
 app.addEventListener('change', e => { if (e.target.id === 'bankFile' || e.target.id === 'bankFile2') onBankFile(e.target); });
 function hasPrev(){ try { const d = JSON.parse(localStorage.getItem(LS_PREV) || 'null'); return !!(d && d.tx && d.tx.length); } catch(e){ return false; } }
+// add-only "כל הכספים" data: accounts are matched by institution + name (missing ones are added), snapshots on a date that already exists are skipped
+function nwMerge(src){
+  if (!src || !Array.isArray(src.acc) || !Array.isArray(src.snaps)) return 0;
+  const N = nwData();
+  if (!N.snaps.length){ N.acc = src.acc; N.snaps = src.snaps; if (src.eur) N.eur = src.eur; return src.snaps.length; }
+  const key = a => (a.grp || '') + '|' + a.name, map = {};
+  for (const a of src.acc){ let m = N.acc.find(x => key(x) === key(a)); if (!m){ m = {...a, id: nwId()}; N.acc.push(m); } map[a.id] = m.id; }
+  const have = new Set(N.snaps.map(x => x.date)); let k = 0;
+  for (const s of src.snaps) if (!have.has(s.date)){ const v = {}; for (const [id, x] of Object.entries(s.v || {})) if (map[id]) v[map[id]] = x; N.snaps.push({...s, id: nwId(), v}); k++; }
+  return k;
+}
 function restoreData(d){
   if (!d || !Array.isArray(d.tx) || typeof d.stocks !== 'object') throw 0;
   if (d.merge){ // add-only file: new stocks and their transactions join the current data, nothing is replaced
@@ -2269,8 +2280,10 @@ function restoreData(d){
     for (const [sym, st] of Object.entries(d.stocks)) if (!S.stocks[sym]){ S.stocks[sym] = st; added.add(sym); }
     for (const t of d.tx) if (!ids.has(t.id) && added.has(t.sym)) S.tx.push(t);
     const n = added.size;
-    if (d.nw && !(S.nw && S.nw.acc && S.nw.acc.length)) S.nw = d.nw;
-    render(); setMsg('bmsg', n ? `נוספו ${n} ניירות` : 'כל הניירות בקובץ כבר קיימים', !!n); save();
+    const k = d.nw ? nwMerge(d.nw) : 0;
+    const msg = [n ? `נוספו ${n} ניירות` : '', k ? `נוספו ${k} עדכונים ל"כל הכספים"` : ''].filter(Boolean).join(' · ');
+    if (k) VIEW = 'nw';
+    render(); setMsg('bmsg', msg || 'כל מה שבקובץ כבר קיים', !!msg); save();
     return;
   }
   S = {base: d.base || 'USD', fx: d.fx || 3.7, fxAuto: d.fxAuto !== false, method: d.method || 'fifo', stocks: d.stocks, tx: d.tx}; if (d.nw) S.nw = d.nw;
