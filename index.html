@@ -445,6 +445,18 @@ ul.fifrom b{font-variant-numeric:tabular-nums}
 .fiprog span{display:block;height:100%;background:var(--c3);border-radius:4px}
 .fiprog.big{height:12px;border-radius:6px;margin:0 0 14px}
 .fit td{vertical-align:top}
+.fcqs{margin:4px 0 12px}
+.fcq{font:inherit;color:inherit;text-align:right;cursor:pointer;border:1px solid var(--line);transition:border-color .15s ease}
+.fcq:hover{border-color:var(--accent)}
+.fcq.on{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.fctabs{margin:0 0 12px}
+.fcadv{border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
+.fcadv > summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500}
+.fcadv[open] > summary{margin-bottom:10px}
+.fcadvb{display:grid;gap:12px}
+.figrp .fcadv{margin:8px 0}
+.fiall{margin-top:8px}
+@media(max-width:979px){#fc .fcsl{order:-1}}
 .fit tr.firow1{cursor:pointer}
 .fit tr.firow1:hover td{background:var(--accent-soft)}
 .fit tr.firow1.on td{background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent)}
@@ -1204,6 +1216,27 @@ function fcRun(P){
   return {B0, N0, years, y, nf};
 }
 const fcK = v => { const a = Math.abs(v); return '$' + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? Math.round(a / 1e3) + 'K' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'K' : Math.round(a)); };
+// the forecast tab: three answers on top (each opens its part), then only the chosen part
+const fcSec = () => { S.plan = S.plan || {}; return ['div', 'sal', 'fire'].includes(S.plan.sec) ? S.plan.sec : 'fire'; };
+const FC_ADV = {};
+const fcAdv = (id, inner) => `<details class="fcadv" data-adv="${id}" ${FC_ADV[id] ? 'open' : ''}><summary>הגדרות מתקדמות</summary><div class="fcadvb">${inner}</div></details>`;
+function fcShell(){
+  const sec = fcSec(), fi = fiRun(), age = Number(fi.P.age) || 0, DP = fcPlan(), d = fcRun(DP), dl = d.years[d.years.length - 1], fx = fxRate();
+  const SP = fsPlan(), sr = fsRun(SP), mid = sr.lines[Math.min(1, sr.lines.length - 1)], fin = mid[mid.length - 1];
+  const card = (k, lbl, val, sub) => `<button type="button" class="card fcq${sec === k ? ' on' : ''}" data-fcsec="${k}"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="small"><bdi dir="rtl">${sub}</bdi></div></button>`;
+  return `<div class="cards fcqs">
+      ${card('fire', 'פרישה מוקדמת', fi.hit ? fi.hit.year : `אחרי ${fi.Y}`, fi.hit ? `מגיע ליעד בעוד ${fi.hit.t} שנים${age ? ` · בגיל ${age + fi.hit.t}` : ''}` : 'עוד לא בטווח השנים')}
+      ${card('div', 'דיבידנד חודשי', fmt((d.B0 + d.N0) / 12 * fx, 'ILS', 0), `היום · בעוד ${d.years.length} שנים ${fmt((dl.runB + dl.runN) / 12 * fx, 'ILS', 0)} בחודש`)}
+      ${card('sal', 'חיסכון מהשכר', fmt(fin, 'ILS', 0), `בעוד ${sr.Y} שנים, בתשואה של ${SP.r[1] ?? SP.r[0]}%${SP.real ? ', בכסף של היום' : ''}`)}
+    </div>
+    <div class="fctabs rchips" role="tablist">${[['fire', 'פרישה מוקדמת'], ['div', 'דיבידנדים'], ['sal', 'שכר וחיסכון']].map(([k, t]) => `<button type="button" role="tab" class="rchip${sec === k ? ' on' : ''}" aria-selected="${sec === k}" data-fcsec="${k}">${t}</button>`).join('')}</div>
+    ${sec === 'div' ? fcPage() : sec === 'sal' ? fsPage() : fiPage()}`;
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-fcsec]'); if (!b) return;
+  S.plan = S.plan || {}; S.plan.sec = b.dataset.fcsec; render(true); save();
+});
+app.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('fcadv')) FC_ADV[d.dataset.adv] = d.open; }, true);
 function fcHeroVal(){
   const P = fcPlan(), r = fcRun(P), now = (r.B0 + r.N0) / 12;
   if (!(now > 0)) return '<div class="hero-val"></div>';
@@ -1226,18 +1259,19 @@ function fcPage(){
       ${gs[0] && gs[0][0] === 'שמרני' && app.years ? `<div class="ins"><div class="lbl">הקצב בתחזית השנתית</div><div class="main" dir="ltr">${gs[0][1]}%</div><div class="subv">בשנה, לפי האפליקציה</div></div>` : ''}
     </div><div class="hint" style="margin:8px 0 0">הנתונים מהאפליקציה שלך, כבר נטו אחרי מס.</div>` : '';
   return `<div class="panel fc" id="fc"><div class="toolbar"><h2>דיבידנדים: תחזית לעתיד</h2></div>
-    ${appBox}
     <div class="fcgrid">
       <div class="fcset">
         <div class="fcrow"><span class="fl">ההכנסה של היום (12 חודשים, נטו)</span><div class="rchips">${src('site', 'לפי האתר', !site)}${src('app', 'לפי האפליקציה', !(app && app.fwd))}${src('manual', 'ידני')}</div>
           ${P.src === 'manual' ? `<input class="fcin" data-fc="base" type="number" min="0" step="10" value="${esc(P.base || '')}" placeholder="$ בשנה">` : `<div class="nm">${fmt(fcBase(P), 'USD', 0)} בשנה${P.src === 'site' ? ' · לפי הדיבידנד האחרון של כל מניה, אחרי 25% מס' : ''}</div>`}</div>
-        <div class="fcrow"><span class="fl">צמיחת הדיבידנד בשנה</span><div class="rchips">${gs.map(([t, v, tip]) => `<button type="button" class="rchip${+P.g === +v ? ' on' : ''}" data-fcg="${v}" title="${esc(tip)}">${t} ${v}%</button>`).join('')}</div>
-          <label class="fcnum"><input class="fcin" data-fc="g" type="number" step="0.1" value="${esc(P.g)}"> %</label></div>
+        <div class="fcrow"><span class="fl">צמיחת הדיבידנד בשנה</span><div class="rchips">${gs.map(([t, v, tip]) => `<button type="button" class="rchip${+P.g === +v ? ' on' : ''}" data-fcg="${v}" title="${esc(tip)}">${t} ${v}%</button>`).join('')}</div></div>
+        <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fcy="${n}">${n}</button>`).join('')}</div></div>
+        ${fcAdv('div', `
+        <div class="fcrow"><span class="fl">צמיחה בדיוק (% בשנה)</span><label class="fcnum"><input class="fcin" data-fc="g" type="number" step="0.1" value="${esc(P.g)}"> %</label></div>
         <div class="fcrow"><span class="fl">תשואת הדיבידנד של הכסף החדש (ברוטו)</span><label class="fcnum"><input class="fcin" data-fc="y" type="number" step="0.1" min="0" value="${esc(P.y)}"> %</label>
           <div class="nm">מניות וקרנות דיבידנד: בדרך כלל 3%–4%${py ? ` · התיק שלך היום ${py.toFixed(2)}%` : ''}</div></div>
         <div class="fcrow fcchk"><label class="chk"><input type="checkbox" class="fcin" data-fc="tax" ${P.tax ? 'checked' : ''}> לנכות 25% מס מהדיבידנד של הכסף החדש</label>
           <label class="chk"><input type="checkbox" class="fcin" data-fc="drip" ${P.drip ? 'checked' : ''}> השקעה מחדש של הדיבידנדים</label></div>
-        <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fcy="${n}">${n}</button>`).join('')}</div></div>
+        ${appBox}`)}
       </div>
       <div class="fcsl">
         <label class="fcs"><span class="fl">אם אכניס עוד עכשיו</span><b id="fcExtraV" dir="ltr">${fmt(+P.extra, 'USD', 0)}</b>
@@ -1299,6 +1333,7 @@ function fcLive(){
   if (fcLiveQ) return;
   fcLiveQ = requestAnimationFrame(() => { fcLiveQ = 0;
     for (const [id, f] of [['fs', fsPage], ['fi', fiPage]]){ const el = document.getElementById(id); if (el) el.outerHTML = f(); }
+    const q = app.querySelector('.fcqs'); if (q){ const t = document.createElement('div'); t.innerHTML = fcShell(); q.replaceWith(t.querySelector('.fcqs')); }
   });
 }
 app.addEventListener('change', e => {
@@ -1376,14 +1411,15 @@ function fsPage(){
         <div class="fcrow"><span class="fl">שכר חודשי נטו (₪)</span><input class="fsin" data-fs="salary" type="number" step="100" min="0" value="${esc(P.salary)}"></div>
         <label class="fcs"><span class="fl">כמה מהשכר לחסוך</span><b id="fsPctV" dir="ltr">${P.pct}% · ${fmt((Number(P.salary) || 0) * P.pct / 100, 'ILS', 0)}</b>
           <input type="range" class="fsin" data-fs="pct" min="0" max="80" step="1" value="${esc(P.pct)}"></label>
+        <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[10, 15, 20, 25, 30, 40].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fsy="${n}">${n}</button>`).join('')}</div></div>
+        ${fcAdv('sal', `
         <div class="fcrow">${num('sg', 'עליית שכר בשנה', '0.5', ' %')}</div>
         <div class="fcrow"><span class="fl">נקודת פתיחה</span><div class="rchips">${chip('nw', 'כל הכספים', nw == null)}${chip('site', 'המניות באתר')}${chip('manual', 'ידני')}</div>
           ${P.start === 'manual' ? `<input class="fsin" data-fs="startAmt" type="number" min="0" step="1000" value="${esc(P.startAmt || '')}" placeholder="₪">` : `<div class="nm">${fmt(fsStart(P), 'ILS', 0)}</div>`}</div>
         <div class="fcrow"><span class="fl">תשואות להשוואה (% בשנה)</span><div class="fsr">${P.r.map((v, i) => `<label class="fcnum"><i class="sw" style="background:${FS_COL[i]}"></i><input class="fsin" data-fs="r${i}" type="number" step="0.5" value="${esc(v)}"></label>`).join('')}</div>
           <div class="nm">למשל: פיקדון/אג"ח 3%–4% · תיק מאוזן 5%–6% · מדד מניות לאורך שנים 7%–10% (לפני מס ודמי ניהול)</div></div>
-        <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[10, 15, 20, 25, 30, 40].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fsy="${n}">${n}</button>`).join('')}</div></div>
         <div class="fcrow fcchk"><label class="chk"><input type="checkbox" class="fsin" data-fs="real" ${P.real ? 'checked' : ''}> להציג בכסף של היום, אחרי אינפלציה</label>${P.real ? num('inf', 'אינפלציה בשנה', '0.1', ' %') : ''}
-          <label class="chk"><input type="checkbox" class="fsin" data-fs="addDiv" ${P.addDiv ? 'checked' : ''}> להוסיף לחיסכון גם את הדיבידנדים מהתחזית למעלה</label></div>
+          <label class="chk"><input type="checkbox" class="fsin" data-fs="addDiv" ${P.addDiv ? 'checked' : ''}> להוסיף לחיסכון גם את הדיבידנדים מהתחזית</label></div>`)}
       </div>
       <div class="fcsl"><div id="fsOut">${fsOut(P)}</div></div>
     </div>
@@ -1465,7 +1501,7 @@ function fiRun(ov){
   const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
   return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, coast, yrsToCoast, blended, rsY, mult, div0: (div.years[0].base + div.years[0].add) * fx};
 }
-let FI_PICK = null;
+let FI_PICK = null, FI_ALL = false;
 function fiNeed(R, t){
   const r = R.rows[t - 1], gap = r.target - r.total, DP = fcPlan(), fx = fxRate() || 1, SP = R.SP, pct = Number(SP.pct) || 0;
   const at = ov => fiRun(ov).rows[t - 1].total - r.total;
@@ -1519,7 +1555,8 @@ function fiPage(){
   const avChip = (lbl, o) => o ? `<button type="button" class="rchip" data-fik="pg" data-fiv="${(o.g * 100).toFixed(1)}" title="להשתמש בזה">${lbl}: <bdi dir="ltr">${(o.g * 100).toFixed(1)}%</bdi></button>` : '';
   const th = (t, tip) => `<th>${t}${fiTip(tip)}</th>`;
   if (FI_PICK && FI_PICK > rows.length) FI_PICK = null;
-  const body = rows.map(r => `<tr class="firow1${hit && r.t === hit.t ? ' fihit' : ''}${FI_PICK === r.t ? ' on' : ''}" data-fipick="${r.t}" title="לחץ כדי לראות מה צריך כדי להגיע ליעד בשנה הזו">
+  const shown = FI_ALL ? rows : rows.filter(r => r.t === 1 || r.t % 5 === 0 || (hit && r.t === hit.t) || r.t === FI_PICK);
+  const body = shown.map(r => `<tr class="firow1${hit && r.t === hit.t ? ' fihit' : ''}${FI_PICK === r.t ? ' on' : ''}" data-fipick="${r.t}" title="לחץ כדי לראות מה צריך כדי להגיע ליעד בשנה הזו">
       <td>${r.year}${age ? `<div class="nm">גיל ${age + r.t}</div>` : ''}</td>
       <td class="num">${fmt(r.dep, 'ILS', 0)}</td><td class="num">${fmt(r.dv, 'ILS', 0)}</td><td class="num">${fmt(r.gr, 'ILS', 0)}</td>
       <td class="num total">${fmt(r.total, 'ILS', 0)}<div class="nm">בכסף של היום ${fmt(r.real, 'ILS', 0)}</div></td>
@@ -1531,30 +1568,30 @@ function fiPage(){
     <div class="figrps">
       <div class="figrp"><h3><b>1</b> היעד</h3>
         <div class="firow"><span>הוצאה חודשית בפרישה${fiTip('כמה תצטרך כל חודש כשתפסיק לעבוד, בכסף של היום. היעד עולה כל שנה עם האינפלציה.')}</span>${inp('exp', 500, 110, ' ₪')}</div>
-        <div class="firow col"><span>כלל משיכה${fiTip('כלל 300 = ההוצאה החודשית כפול 300, זהה לכלל 4%: מושכים 4% מהתיק בשנה. 3.5% ו-3% שמרניים יותר, ומתאימים לפרישה מוקדמת שצריכה להחזיק 40–50 שנה.')}</span><div class="rchips">${FI_RULES.map(([v, t]) => chip('rule', v, t)).join('')}</div></div>
-        <label class="chk">${`<input type="checkbox" class="fiin" data-fi="tax" ${P.tax ? 'checked' : ''}>`} להוסיף מרווח למס${fiTip('כשמוכרים מניות כדי לחיות משלמים 25% מס על הרווח. ההנחה: בערך 40% ממה שמושכים הוא רווח, אז היעד גדל בכ-11%.')}</label>
+        ${fcAdv('fi1', `<div class="firow col"><span>כלל משיכה${fiTip('כלל 300 = ההוצאה החודשית כפול 300, זהה לכלל 4%: מושכים 4% מהתיק בשנה. 3.5% ו-3% שמרניים יותר, ומתאימים לפרישה מוקדמת שצריכה להחזיק 40–50 שנה.')}</span><div class="rchips">${FI_RULES.map(([v, t]) => chip('rule', v, t)).join('')}</div></div>
+        <label class="chk">${`<input type="checkbox" class="fiin" data-fi="tax" ${P.tax ? 'checked' : ''}>`} להוסיף מרווח למס${fiTip('כשמוכרים מניות כדי לחיות משלמים 25% מס על הרווח. ההנחה: בערך 40% ממה שמושכים הוא רווח, אז היעד גדל בכ-11%.')}</label>`)}
         <div class="fitarget"><span>היעד היום</span><b dir="ltr">${fmt(target0, 'ILS', 0)}</b><span class="nm">${fmt(P.exp, 'ILS', 0)} × ${(R.mult * 12).toFixed(0)}</span></div>
       </div>
       <div class="figrp"><h3><b>2</b> ההנחות לעתיד</h3>
         <div class="firow"><span>הגיל שלי היום</span>${inp('age', 1, 70)}</div>
         <div class="firow"><span>עליית המניות בשנה${fiTip('בכמה אחוז מחיר המניות שלך יעלה בממוצע בשנה, בלי הדיבידנדים (הם מחושבים בנפרד). לאורך שנים ה-S&P 500 עלה כ-7%–10% בשנה בלי דיבידנד, אבל יש שנים של ירידות.')}</span>${inp('pg', 0.5, 70, ' %')}</div>
         ${AV.mine || AV.spy10 || AV.spy5 ? `<div class="fiav"><span class="nm">ממוצע בעבר (מחיר בלבד):</span><div class="rchips">${avChip('המניות שלך (5 שנים)', AV.mine)}${avChip('<bdi dir="ltr">S&amp;P 500</bdi> (5 שנים)', AV.spy5)}${avChip(`<bdi dir="ltr">S&amp;P 500</bdi> (${AV.spy10 ? Math.round(AV.spy10.n) : 10} שנים)`, AV.spy10)}</div></div>` : ''}
-        <div class="firow"><span>תשואה על שאר הכספים${fiTip('כל הכסף שאינו המניות באתר: עו"ש, פיקדונות, קרן השתלמות, קופת גמל, פנסיה וכו׳. עו"ש ופיקדון מניבים מעט (0%–4%), וקרנות מושקעות יותר (5%–7%). 3% היא הנחה ממוצעת שמרנית.')}</span>${inp('og', 0.5, 70, ' %')}</div>
-        <div class="firow col"><span>תשואה על החיסכון מהשכר${fiTip('הכסף שתחסוך מעכשיו מהשכר, באיזו תשואה הוא יגדל. האפשרויות הן שלוש התשואות שבחרת בחלק "שכר וחיסכון" למעלה.')}</span><div class="rchips">${SP.r.map((v, i) => chip('ri', i, v + '%')).join('')}</div></div>
+        ${fcAdv('fi2', `<div class="firow"><span>תשואה על שאר הכספים${fiTip('כל הכסף שאינו המניות באתר: עו"ש, פיקדונות, קרן השתלמות, קופת גמל, פנסיה וכו׳. עו"ש ופיקדון מניבים מעט (0%–4%), וקרנות מושקעות יותר (5%–7%). 3% היא הנחה ממוצעת שמרנית.')}</span>${inp('og', 0.5, 70, ' %')}</div>
+        <div class="firow col"><span>תשואה על החיסכון מהשכר${fiTip('הכסף שתחסוך מעכשיו מהשכר, באיזו תשואה הוא יגדל. האפשרויות הן שלוש התשואות שבחרת בחלק "שכר וחיסכון".')}</span><div class="rchips">${SP.r.map((v, i) => chip('ri', i, v + '%')).join('')}</div></div>`)}
       </div>
       <div class="figrp"><h3><b>3</b> מאיפה הכסף מגיע</h3>
         <ul class="fifrom">
-          <li><span>המניות${fiTip('שווי המניות והקרנות שמשקיעים בבורסה. "מהאתר" לוקח את השווי מלשונית המניות. אם לא הכנסת מניות לאתר, בחר "ידני" והקלד את השווי בשקלים. את הדיבידנד מגדירים בחלק "דיבידנדים" למעלה (שם אפשר להקליד אותו ידנית).')}</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
+          <li><span>המניות${fiTip('שווי המניות והקרנות שמשקיעים בבורסה. "מהאתר" לוקח את השווי מלשונית המניות. אם לא הכנסת מניות לאתר, בחר "ידני" והקלד את השווי בשקלים. את הדיבידנד מגדירים בחלק "דיבידנדים" (שם אפשר להקליד אותו ידנית).')}</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('stk', 'site', 'מהאתר')}${chip('stk', 'manual', 'ידני')}</div>${P.stk === 'manual' ? inp('stkAmt', 1000, 120, ' ₪') : !R.stocks0 ? '<span class="nm">אין מניות באתר, אפשר להקליד ידנית</span>' : ''}</li>
           <li><span>שאר הכספים${fiTip('כל הכסף שאינו המניות: פנסיה, קופת גמל, קרן השתלמות, עו"ש, פיקדונות וכו׳. "מ\'כל הכספים\'" לוקח את הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}<div class="nm">פנסיה, קופת גמל, קרן השתלמות, עו"ש וכו׳</div></span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
           ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות עכשיו, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
-          <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים" למעלה: הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
+          <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים": הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
           <li><span>גדל כל שנה ב-</span><b dir="ltr">${fcPlan().g}%</b></li>
-          <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון" למעלה: השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
+          <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון": השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
           <li><span>עליית שכר בשנה · אינפלציה</span><b dir="ltr">${SP.sg}% · ${SP.inf}%</b></li>
         </ul>
-        <div class="nm">משנים את אלה בחלקים שלמעלה.</div>
+        <div class="nm">משנים את אלה בכפתורים "דיבידנדים" ו"שכר וחיסכון" למעלה.</div>
       </div>
     </div>
     <div class="cards ficards">
@@ -1573,6 +1610,7 @@ function fiPage(){
       ${th('היעד', 'היעד של אותה שנה. הוא עולה עם האינפלציה, כי גם ההוצאות עולות.')}
       ${th('התקדמות', 'איזה אחוז מהיעד כבר יש לך. השורה הירוקה היא השנה שבה מגיעים ליעד.')}
     </tr></thead><tbody>${body}</tbody></table></div>
+    <button type="button" class="link fiall" data-fiall="1">${FI_ALL ? 'הצג רק כל 5 שנים' : `הצג את כל ${rows.length} השנים`}</button>
     <p class="hint" style="margin-top:10px">כללי אצבע ולא ייעוץ: התשואות, הדיבידנדים והאינפלציה לא קבועים, וכדאי לבדוק גם תרחיש פסימי (למשל עלייה של 4%). הפנסיה זמינה רק מגיל 60–67, אז את השנים עד אז צריך לממן מהשאר.</p>
   </div>`;
 }
@@ -1583,6 +1621,7 @@ app.addEventListener('change', e => {
   else { const v = parseFloat(t.value); P[k] = isNaN(v) ? '' : v; }
   render(true); save();
 });
+app.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-fiall]')){ FI_ALL = !FI_ALL; render(true); } });
 app.addEventListener('click', e => {
   const pk = e.target.closest && e.target.closest('[data-fipick]'); if (!pk || e.target.closest('.info, .fineed .cards')) return;
   const t = +pk.dataset.fipick; FI_PICK = !t || FI_PICK === t ? null : t; render(true);
@@ -2199,7 +2238,7 @@ function render(keepForm){
       </div>
     </header>
     <nav class="vtabs" role="tablist" aria-label="תצוגה">${[['stocks', 'תיק מניות'], ['nw', 'כל הכספים'], ['fc', 'תחזיות']].map(([k, t]) => `<button type="button" role="tab" class="vtab${VIEW === k ? ' on' : ''}" aria-selected="${VIEW === k}" data-view="${k}">${t}</button>`).join('')}</nav>
-    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcPage() + fsPage() + fiPage() : `
+    ${VIEW === 'nw' ? wealthPage() : VIEW === 'fc' ? fcShell() : `
     ${bankMap ? bankMapPanel() : bankResult ? `<div class="panel welcome bankres"><div class="toolbar"><h2>ייבוא מקובץ הבנק</h2><button type="button" class="btn ghost" id="bankClose">סגור</button></div>${bankResultHtml(bankResult)}</div>` : S.tx.length ? '' : welcomePanel()}
 
     ${backupBanner()}
