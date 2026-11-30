@@ -1423,15 +1423,16 @@ function fiRun(){
   const inf = (Number(SP.inf) || 0) / 100, fx = fxRate();
   const target0 = (Number(P.exp) || 0) * 12 * mult;
   const stocks0 = siteValueIls(), other0 = fiOther(P, stocks0);
-  const div = fcRun(Object.assign({}, DP, {years: Y, extra: 0, monthly: 0})); // today's holdings only; the extra money is the salary savings below
+  // dividends include the extra money from the dividend sliders (one-time + monthly), which also joins the stocks; reinvested here, so no DRIP inside
+  const div = fcRun(Object.assign({}, DP, {years: Y, drip: false})), xNow = (Number(DP.extra) || 0) * fx, xMon = (Number(DP.monthly) || 0) * fx;
   const pg = Math.pow(1 + (Number(P.pg) || 0) / 100, 1 / 12) - 1, og = Math.pow(1 + (Number(P.og) || 0) / 100, 1 / 12) - 1;
   const rsY = Number(SP.r[P.ri] ?? SP.r[1]) || 0, rs = Math.pow(1 + rsY / 100, 1 / 12) - 1;
-  let s = stocks0, o = other0, v = 0, sal = Number(SP.salary) || 0;
+  let s = stocks0 + xNow, o = other0, v = 0, sal = Number(SP.salary) || 0;
   const rows = [], yr0 = new Date().getFullYear();
   for (let t = 1; t <= Y; t++){
-    let dep = 0, dv = 0, gr = 0, d0 = (div.years[t - 1].base) * fx / 12;
+    let dep = 0, dv = 0, gr = 0, d0 = (div.years[t - 1].base + div.years[t - 1].add) * fx / 12;
     for (let m = 0; m < 12; m++){
-      const gS = s * pg; s += gS + d0; gr += gS; dv += d0;
+      const gS = s * pg; s += gS + d0 + xMon; gr += gS; dv += d0; dep += xMon;
       o += o * og;
       const dp = sal * (Number(SP.pct) || 0) / 100; v = v * (1 + rs) + dp; dep += dp;
     }
@@ -1444,7 +1445,7 @@ function fiRun(){
   const age = Number(P.age) || 0, blended = (() => { const a = stocks0 + other0; return a ? ((stocks0 * ((Number(P.pg) || 0) + (div.B0 * fx / (stocks0 || 1)) * 100)) + other0 * (Number(P.og) || 0)) / a / 100 : (Number(P.pg) || 0) / 100; })();
   const yrsToCoast = age ? Math.max(0, (Number(P.coastAge) || 60) - age) : null;
   const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
-  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, coast, yrsToCoast, blended, rsY, mult, div0: div.B0 * fx};
+  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, coast, yrsToCoast, blended, rsY, mult, div0: (div.B0 + div.N0) * fx};
 }
 // yearly price growth of one symbol from the weekly history (split-adjusted, dividends not included)
 function fiCagr(sym, yrs){
@@ -1501,7 +1502,8 @@ function fiPage(){
           <li><span>המניות באתר</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
           <li><span>שאר הכספים${fiTip('הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}</span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
-          <li><span>דיבידנד שנתי נטו${fiTip('מהתחזית בחלק "דיבידנדים" למעלה. הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
+          ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות עכשיו, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
+          <li><span>דיבידנד שנתי נטו${fiTip('מהתחזית בחלק "דיבידנדים" למעלה, כולל מהכסף הנוסף. הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
           <li><span>גדל כל שנה ב-</span><b dir="ltr">${fcPlan().g}%</b></li>
           <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון" למעלה: השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
           <li><span>עליית שכר בשנה · אינפלציה</span><b dir="ltr">${SP.sg}% · ${SP.inf}%</b></li>
@@ -1518,7 +1520,7 @@ function fiPage(){
     <div class="toolbar fitbar"><h3>שנה אחרי שנה</h3><div class="rchips">${[15, 20, 30, 40].map(n => chip('years', n, n + ' שנים')).join('')}</div></div>
     <div class="tablewrap"><table class="fit"><thead><tr>
       ${th('שנה', 'השנה, והגיל שלך באותה שנה אם מילאת גיל.')}
-      ${th('חיסכון מהשכר', 'כמה תפקיד באותה שנה מהשכר (השכר כפול אחוז החיסכון, עולה עם השכר).')}
+      ${th('הפקדות', 'כמה כסף חדש נכנס באותה שנה: החיסכון מהשכר (עולה עם השכר) ועוד ההשקעה החודשית מחלק הדיבידנדים.')}
       ${th('דיבידנדים', 'הדיבידנדים נטו שיתקבלו באותה שנה מהמניות של היום, בשקלים. הם מושקעים מחדש ומגדילים את המניות.')}
       ${th('עליית המניות', 'בכמה שקלים יעלה שווי המניות באותה שנה לפי אחוז העלייה שבחרת (בלי הדיבידנדים).')}
       ${th('סה"כ כסף', 'כל הכסף בסוף השנה: המניות (כולל דיבידנדים שהושקעו), שאר הכספים עם התשואה שלהם, והחיסכון מהשכר. מתחת: כמה זה שווה בכסף של היום.')}
