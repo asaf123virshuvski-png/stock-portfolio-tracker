@@ -417,6 +417,25 @@ td.total{min-width:96px}
 .fsn input{width:80px;padding:6px 8px;direction:ltr}
 i.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
 .fswrap{position:relative}
+.fiintro{margin:-4px 0 14px;color:var(--muted);font-size:14px}
+.figrps{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:16px}
+.figrp{border:1px solid var(--line);border-radius:14px;padding:14px;background:linear-gradient(180deg,var(--card),var(--bg));display:grid;gap:10px;align-content:start}
+.figrp h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.figrp h3 b{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;align-items:center;justify-content:center}
+.firow{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px}
+.firow.col{flex-direction:column;align-items:flex-start}
+.fiinp{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.fiinp input{padding:6px 8px;direction:ltr}
+.fiav{display:grid;gap:4px;margin-top:-4px}
+.fiav .rchip{font-size:12px}
+.fitarget{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px}
+.fitarget b{font-size:20px}
+ul.fifrom{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:13.5px}
+ul.fifrom li{display:flex;justify-content:space-between;gap:8px;align-items:center}
+ul.fifrom li.chips{justify-content:flex-start;flex-wrap:wrap}
+ul.fifrom b{font-variant-numeric:tabular-nums}
+.fitbar{margin-top:6px}.fitbar h3{margin:0;font-size:15px}
+.fit th .info{color:var(--muted)}
 .fiset{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 22px;margin:6px 0 10px}
 .fiset .fcrow input[type=number]{max-width:160px}
 .fiset .fsn{flex-wrap:wrap}
@@ -1427,39 +1446,86 @@ function fiRun(){
   const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
   return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, coast, yrsToCoast, blended, rsY, mult, div0: div.B0 * fx};
 }
+// yearly price growth of one symbol from the weekly history (split-adjusted, dividends not included)
+function fiCagr(sym, yrs){
+  if (!HIST || !HIST.d || !HIST.s || !HIST.s[sym]) return null;
+  const D = HIST.d, a = HIST.s[sym], cut = new Date(Date.now() - yrs * 365.25 * 864e5).toISOString().slice(0, 10);
+  let i = D.findIndex((d, k) => d >= cut && a[k] != null), j = a.length - 1;
+  while (j > i && a[j] == null) j--;
+  if (i < 0 || j <= i) return null;
+  const n = (Date.parse(D[j]) - Date.parse(D[i])) / (365.25 * 864e5);
+  return n >= 1 ? {g: Math.pow(a[j] / a[i], 1 / n) - 1, n} : null;
+}
+function fiAverages(){
+  const out = {};
+  const s10 = fiCagr('SPY', 10), s5 = fiCagr('SPY', 5);
+  if (s10) out.spy10 = s10; if (s5) out.spy5 = s5;
+  const {pos} = compute(); let w = 0, sum = 0;
+  for (const p of Object.values(pos)) if (p.qty > 0 && p.cur !== 'ILS'){ const c = fiCagr(ySym(p.sym), 5); if (c){ const v = toBase(p.value, p.cur); w += v; sum += v * c.g; } }
+  if (w) out.mine = {g: sum / w};
+  return out;
+}
+const fiTip = t => `<span class="info" tabindex="0" data-tip="${esc(t)}">i</span>`;
 function fiPage(){
-  const R = fiRun(), {P, SP, rows, hit, target0, start} = R, age = Number(P.age) || 0, nw = fsNw();
-  const prog = target0 ? Math.min(start / target0, 1) : 0;
+  const R = fiRun(), {P, SP, rows, hit, target0, start} = R, age = Number(P.age) || 0, nw = fsNw(), AV = fiAverages();
+  const prog = target0 ? Math.min(start / target0, 1) : 0, per = target0 ? start / R.mult / 12 : 0;
   const chip = (k, v, t) => `<button type="button" class="rchip${String(P[k]) === String(v) ? ' on' : ''}" data-fik="${k}" data-fiv="${v}">${t}</button>`;
-  const num = (k, lbl, step, suf, w) => `<label class="fcnum fsn"><span>${lbl}</span><input class="fiin" data-fi="${k}" type="number" step="${step}" value="${esc(P[k])}" ${w ? `style="width:${w}px"` : ''}>${suf || ''}</label>`;
-  const per = target0 ? (start / R.mult / 12) : 0;
+  const inp = (k, step, w, suf) => `<span class="fiinp"><input class="fiin" data-fi="${k}" type="number" step="${step}" value="${esc(P[k])}" style="width:${w}px">${suf || ''}</span>`;
+  const avChip = (lbl, o) => o ? `<button type="button" class="rchip" data-fik="pg" data-fiv="${(o.g * 100).toFixed(1)}" title="להשתמש בזה">${lbl}: <bdi dir="ltr">${(o.g * 100).toFixed(1)}%</bdi></button>` : '';
+  const th = (t, tip) => `<th>${t}${fiTip(tip)}</th>`;
   const body = rows.map(r => `<tr class="${hit && r.t === hit.t ? 'fihit' : ''}">
       <td>${r.year}${age ? `<div class="nm">גיל ${age + r.t}</div>` : ''}</td>
       <td class="num">${fmt(r.dep, 'ILS', 0)}</td><td class="num">${fmt(r.dv, 'ILS', 0)}</td><td class="num">${fmt(r.gr, 'ILS', 0)}</td>
       <td class="num total">${fmt(r.total, 'ILS', 0)}<div class="nm">בכסף של היום ${fmt(r.real, 'ILS', 0)}</div></td>
       <td class="num">${fmt(r.target, 'ILS', 0)}</td>
-      <td><div class="fiprog"><span style="width:${Math.min(r.pct * 100, 100).toFixed(1)}%"></span></div><div class="nm">${(r.pct * 100).toFixed(0)}%${r.pct >= 1 ? ' ✓' : ''}</div></td></tr>`).join('');
+      <td><div class="fiprog"><span style="width:${Math.min(r.pct * 100, 100).toFixed(1)}%"></span></div><div class="nm">${(r.pct * 100).toFixed(0)}%${r.pct >= 1 ? ' ✓ הגעת' : ''}</div></td></tr>`).join('');
+  const fx = fxRate();
   return `<div class="panel fc" id="fi"><div class="toolbar"><h2>פרישה מוקדמת: מתי אגיע ליעד</h2></div>
-    <div class="fiset">
-      <div class="fcrow"><span class="fl">הוצאה חודשית בפרישה (₪, בכסף של היום)</span><input class="fiin" data-fi="exp" type="number" step="500" min="0" value="${esc(P.exp)}"></div>
-      <div class="fcrow"><span class="fl">כלל</span><div class="rchips">${FI_RULES.map(([v, t]) => chip('rule', v, t)).join('')}</div>
-        <label class="chk"><input type="checkbox" class="fiin" data-fi="tax" ${P.tax ? 'checked' : ''}> להוסיף מרווח למס על הרווחים (+11%)</label></div>
-      <div class="fcrow">${num('age', 'הגיל שלי היום', '1', '', 70)}${num('pg', 'עליית המניות בשנה (בלי דיבידנד)', '0.5', ' %')}${num('og', 'תשואת שאר הכספים', '0.5', ' %')}</div>
-      <div class="fcrow"><span class="fl">שאר הכספים (חוץ מהמניות)</span><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>
-        ${P.other === 'manual' ? `<input class="fiin" data-fi="otherAmt" type="number" step="1000" min="0" value="${esc(P.otherAmt || '')}" placeholder="₪">` : `<div class="nm">${nw != null ? `${fmt(R.other0, 'ILS', 0)} (כל הכספים פחות המניות)` : 'אין עדיין נתונים בלשונית "כל הכספים"'}</div>`}</div>
-      <div class="fcrow"><span class="fl">החיסכון מהשכר גדל בתשואה</span><div class="rchips">${SP.r.map((v, i) => chip('ri', i, v + '%')).join('')}</div></div>
+    <p class="fiintro">כמה כסף צריך כדי לחיות מהתיק בלי לעבוד, ומתי תגיע לשם לפי מה שיש לך היום, מה שאתה חוסך מהשכר, הדיבידנדים והעלייה של המניות.</p>
+    <div class="figrps">
+      <div class="figrp"><h3><b>1</b> היעד</h3>
+        <div class="firow"><span>הוצאה חודשית בפרישה${fiTip('כמה תצטרך כל חודש כשתפסיק לעבוד, בכסף של היום. היעד עולה כל שנה עם האינפלציה.')}</span>${inp('exp', 500, 110, ' ₪')}</div>
+        <div class="firow col"><span>כלל משיכה${fiTip('כלל 300 = ההוצאה החודשית כפול 300, זהה לכלל 4%: מושכים 4% מהתיק בשנה. 3.5% ו-3% שמרניים יותר, ומתאימים לפרישה מוקדמת שצריכה להחזיק 40–50 שנה.')}</span><div class="rchips">${FI_RULES.map(([v, t]) => chip('rule', v, t)).join('')}</div></div>
+        <label class="chk">${`<input type="checkbox" class="fiin" data-fi="tax" ${P.tax ? 'checked' : ''}>`} להוסיף מרווח למס${fiTip('כשמוכרים מניות כדי לחיות משלמים 25% מס על הרווח. ההנחה: בערך 40% ממה שמושכים הוא רווח, אז היעד גדל בכ-11%.')}</label>
+        <div class="fitarget"><span>היעד היום</span><b dir="ltr">${fmt(target0, 'ILS', 0)}</b><span class="nm">${fmt(P.exp, 'ILS', 0)} × ${(R.mult * 12).toFixed(0)}</span></div>
+      </div>
+      <div class="figrp"><h3><b>2</b> ההנחות לעתיד</h3>
+        <div class="firow"><span>הגיל שלי היום</span>${inp('age', 1, 70)}</div>
+        <div class="firow"><span>עליית המניות בשנה${fiTip('בכמה אחוז מחיר המניות שלך יעלה בממוצע בשנה, בלי הדיבידנדים (הם מחושבים בנפרד). לאורך שנים ה-S&P 500 עלה כ-7%–10% בשנה בלי דיבידנד, אבל יש שנים של ירידות.')}</span>${inp('pg', 0.5, 70, ' %')}</div>
+        ${AV.mine || AV.spy10 || AV.spy5 ? `<div class="fiav"><span class="nm">ממוצע בעבר (מחיר בלבד):</span><div class="rchips">${avChip('המניות שלך (5 שנים)', AV.mine)}${avChip('<bdi dir="ltr">S&amp;P 500</bdi> (5 שנים)', AV.spy5)}${avChip(`<bdi dir="ltr">S&amp;P 500</bdi> (${AV.spy10 ? Math.round(AV.spy10.n) : 10} שנים)`, AV.spy10)}</div></div>` : ''}
+        <div class="firow"><span>תשואה על שאר הכספים${fiTip('כל הכסף שאינו המניות באתר: עו"ש, פיקדונות, קרן השתלמות, קופת גמל, פנסיה וכו׳. עו"ש ופיקדון מניבים מעט (0%–4%), וקרנות מושקעות יותר (5%–7%). 3% היא הנחה ממוצעת שמרנית.')}</span>${inp('og', 0.5, 70, ' %')}</div>
+        <div class="firow col"><span>תשואה על החיסכון מהשכר${fiTip('הכסף שתחסוך מעכשיו מהשכר, באיזו תשואה הוא יגדל. האפשרויות הן שלוש התשואות שבחרת בחלק "שכר וחיסכון" למעלה.')}</span><div class="rchips">${SP.r.map((v, i) => chip('ri', i, v + '%')).join('')}</div></div>
+      </div>
+      <div class="figrp"><h3><b>3</b> מאיפה הכסף מגיע</h3>
+        <ul class="fifrom">
+          <li><span>המניות באתר</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
+          <li><span>שאר הכספים${fiTip('הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}</span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
+          <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
+          <li><span>דיבידנד שנתי נטו${fiTip('מהתחזית בחלק "דיבידנדים" למעלה. הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
+          <li><span>גדל כל שנה ב-</span><b dir="ltr">${fcPlan().g}%</b></li>
+          <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון" למעלה: השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
+          <li><span>עליית שכר בשנה · אינפלציה</span><b dir="ltr">${SP.sg}% · ${SP.inf}%</b></li>
+        </ul>
+        <div class="nm">משנים את אלה בחלקים שלמעלה.</div>
+      </div>
     </div>
-    <div class="fifrom nm">נלקח מלמעלה ומהאתר: מניות ${fmt(R.stocks0, 'ILS', 0)} · דיבידנד שנתי היום ${fmt(R.div0, 'ILS', 0)} נטו, גדל ${fcPlan().g}% בשנה ומושקע מחדש · חיסכון ${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)} בחודש, השכר עולה ${SP.sg}% בשנה · אינפלציה ${SP.inf}% (היעד עולה איתה)</div>
     <div class="cards ficards">
-      <div class="card"><div class="lbl">היעד (היום)</div><div class="val">${fmt(target0, 'ILS', 0)}</div><div class="small">${fmt(P.exp, 'ILS', 0)} × ${(R.mult * 12).toFixed(0)}</div></div>
       <div class="card"><div class="lbl">יש לך היום</div><div class="val">${fmt(start, 'ILS', 0)}</div><div class="small"><bdi dir="rtl">${(prog * 100).toFixed(0)}% מהיעד · מספיק להוצאה של ${fmt(per, 'ILS', 0)} בחודש</bdi></div></div>
-      <div class="card ${hit ? 'main nwmain' : ''}"><div class="lbl">מגיע ליעד</div><div class="val">${hit ? hit.year : `אחרי ${R.Y}`}</div><div class="small"><bdi dir="rtl">${hit ? `בעוד ${hit.t} שנים${age ? ` · בגיל ${age + hit.t}` : ''}` : 'לא בטווח השנים'}</bdi></div></div>
-      <div class="card"><div class="lbl">Coast FIRE</div><div class="val">${R.coast != null ? fmt(R.coast, 'ILS', 0) : '—'}</div><div class="small"><bdi dir="rtl">${R.coast != null ? (start >= R.coast ? `כבר שם: גם בלי עוד הפקדות תגיע ליעד בגיל ${P.coastAge}` : `חסר ${fmt(R.coast - start, 'ILS', 0)} כדי להגיע ליעד בגיל ${P.coastAge} בלי עוד הפקדות`) : 'מלא גיל כדי לחשב'}</bdi></div></div>
+      <div class="card ${hit ? 'main nwmain' : ''}"><div class="lbl">מגיע ליעד</div><div class="val">${hit ? hit.year : `אחרי ${R.Y}`}</div><div class="small"><bdi dir="rtl">${hit ? `בעוד ${hit.t} שנים${age ? ` · בגיל ${age + hit.t}` : ''}` : 'לא בטווח השנים, נסה יותר שנים או חיסכון גבוה יותר'}</bdi></div></div>
+      <div class="card"><div class="lbl">Coast FIRE${fiTip(`הסכום שמספיק שיהיה לך היום כדי שגם בלי להפקיד עוד שקל, הכסף יגדל לבד ליעד עד גיל ${P.coastAge}. אם כבר יש לך אותו, אתה צריך רק לממן את ההוצאות השוטפות עד אז.`)}</div><div class="val">${R.coast != null ? fmt(R.coast, 'ILS', 0) : '—'}</div><div class="small"><bdi dir="rtl">${R.coast != null ? (start >= R.coast ? `כבר שם: תגיע ליעד בגיל ${P.coastAge} גם בלי עוד הפקדות` : `חסר ${fmt(R.coast - start, 'ILS', 0)}`) : 'מלא גיל כדי לחשב'}</bdi></div></div>
     </div>
-    <div class="fiprog big"><span style="width:${(prog * 100).toFixed(1)}%"></span></div>
-    <div class="tablewrap"><table class="fit"><thead><tr><th>שנה</th><th>חיסכון מהשכר</th><th>דיבידנדים</th><th>עליית המניות</th><th>סה"כ כסף</th><th>היעד</th><th>התקדמות</th></tr></thead><tbody>${body}</tbody></table></div>
-    <div class="rchips" style="margin-top:10px">${[15, 20, 30, 40].map(n => chip('years', n, n + ' שנים')).join('')}</div>
-    <p class="hint" style="margin-top:10px">כללי אצבע ולא ייעוץ: התשואות, הדיבידנדים והאינפלציה לא קבועים, וכדאי לבדוק גם תרחיש פסימי. "סה"כ כסף" כולל את המניות (עלייה + דיבידנדים שמושקעים מחדש), את שאר הכספים ואת החיסכון מהשכר. הפנסיה זמינה רק מגיל 60–67, אז את השנים עד אז צריך לממן מהשאר.</p>
+    <div class="fiprog big" title="${(prog * 100).toFixed(0)}% מהיעד"><span style="width:${(prog * 100).toFixed(1)}%"></span></div>
+    <div class="toolbar fitbar"><h3>שנה אחרי שנה</h3><div class="rchips">${[15, 20, 30, 40].map(n => chip('years', n, n + ' שנים')).join('')}</div></div>
+    <div class="tablewrap"><table class="fit"><thead><tr>
+      ${th('שנה', 'השנה, והגיל שלך באותה שנה אם מילאת גיל.')}
+      ${th('חיסכון מהשכר', 'כמה תפקיד באותה שנה מהשכר (השכר כפול אחוז החיסכון, עולה עם השכר).')}
+      ${th('דיבידנדים', 'הדיבידנדים נטו שיתקבלו באותה שנה מהמניות של היום, בשקלים. הם מושקעים מחדש ומגדילים את המניות.')}
+      ${th('עליית המניות', 'בכמה שקלים יעלה שווי המניות באותה שנה לפי אחוז העלייה שבחרת (בלי הדיבידנדים).')}
+      ${th('סה"כ כסף', 'כל הכסף בסוף השנה: המניות (כולל דיבידנדים שהושקעו), שאר הכספים עם התשואה שלהם, והחיסכון מהשכר. מתחת: כמה זה שווה בכסף של היום.')}
+      ${th('היעד', 'היעד של אותה שנה. הוא עולה עם האינפלציה, כי גם ההוצאות עולות.')}
+      ${th('התקדמות', 'איזה אחוז מהיעד כבר יש לך. השורה הירוקה היא השנה שבה מגיעים ליעד.')}
+    </tr></thead><tbody>${body}</tbody></table></div>
+    <p class="hint" style="margin-top:10px">כללי אצבע ולא ייעוץ: התשואות, הדיבידנדים והאינפלציה לא קבועים, וכדאי לבדוק גם תרחיש פסימי (למשל עלייה של 4%). הפנסיה זמינה רק מגיל 60–67, אז את השנים עד אז צריך לממן מהשאר.</p>
   </div>`;
 }
 app.addEventListener('change', e => {
