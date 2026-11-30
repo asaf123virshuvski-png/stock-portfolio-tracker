@@ -872,11 +872,13 @@ const nwParse = x => parseFloat(String(x).replace(/[,\s₪$€]/g, ''));
 const nwNum = v => (Math.round(v * 100) / 100).toLocaleString('en-US', {maximumFractionDigits: 2});
 const nwSorted = () => [...((S.nw && S.nw.snaps) || [])].sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1)); // newest first
 const nwIls = (v, cur, s) => cur === 'USD' ? v * (s.fx || fxRate()) : cur === 'EUR' ? v * (s.eur || eurRate()) : v;
-const nwCurSum = (s, cur) => S.nw.acc.reduce((t, a) => t + (a.cur === cur ? Number(s.v[a.id]) || 0 : 0), 0);
+const nwCurSum = (s, cur) => S.nw.acc.reduce((t, a) => t + (a.cur === cur && a.type !== 'sec' ? Number(s.v[a.id]) || 0 : 0), 0);
 function nwSum(s, pick){ let t = 0; for (const a of S.nw.acc) if (!pick || pick(a)) t += nwIls(Number(s.v[a.id]) || 0, a.cur, s); return t; }
 // the stocks on this site, in shekels: dollar holdings at today's rate + shekel holdings
 // kind: 'usd' = dollar stocks only, 'ils' = shekel stocks only, anything else = all
 function siteValueIls(kind){ const {pos} = compute(); let v = 0; for (const p of Object.values(pos)) if (p.qty > 0 && (kind === 'usd' ? p.cur !== 'ILS' : kind === 'ils' ? p.cur === 'ILS' : true)) v += p.cur === 'ILS' ? p.value : p.value * fxRate(); return Math.round(v); }
+// the same value in the account's own currency (dollar stocks shown in dollars, for example)
+const siteValueIn = a => { const v = siteValueIls(a.auto); return a.cur === 'USD' ? Math.round(v / fxRate()) : a.cur === 'EUR' ? Math.round(v / eurRate()) : v; };
 const NW_SRC = {usd: 'המניות הדולריות באתר', ils: 'המניות השקליות באתר', all: 'כל המניות באתר'};
 const nwLive = s => !!s && (s.live || s.date === today());
 // the newest row (made with "+ עדכון חדש", or dated today) follows the site's stock values live
@@ -884,7 +886,7 @@ function nwSyncAuto(){
   const N = S.nw; if (!N || !N.acc.some(a => a.auto)) return;
   const L = nwSorted()[0]; if (!nwLive(L)) return;
   let ch = false;
-  for (const a of N.acc) if (a.auto){ const v = siteValueIls(a.auto); if (L.v[a.id] !== v){ L.v[a.id] = v; ch = true; } }
+  for (const a of N.acc) if (a.auto){ const v = siteValueIn(a); if (L.v[a.id] !== v){ L.v[a.id] = v; ch = true; } }
   if (ch) save();
 }
 const nk = v => { const a = Math.abs(v); return (v < 0 ? '-₪' : '₪') + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a)); };
@@ -904,7 +906,7 @@ function nwHeroVal(){
 function nwAddSnap(){
   const N = nwData(), last = nwSorted()[0], v = {};
   for (const s of N.snaps) delete s.live;
-  for (const a of N.acc){ if (a.auto) v[a.id] = siteValueIls(a.auto); else if (last && last.v[a.id] != null) v[a.id] = last.v[a.id]; }
+  for (const a of N.acc){ if (a.auto) v[a.id] = siteValueIn(a); else if (last && last.v[a.id] != null) v[a.id] = last.v[a.id]; }
   N.snaps.push({id: nwId(), date: today(), v, fx: +fxRate().toFixed(4), eur: +eurRate().toFixed(4), note: '', live: 1});
 }
 function wealthPage(){
@@ -953,7 +955,7 @@ function nwAccPanel(N){
       <input class="nwaf" data-id="${a.id}:grp" value="${esc(a.grp || '')}" placeholder="גוף" aria-label="גוף">
       <input class="nwaf" data-id="${a.id}:name" value="${esc(a.name)}" placeholder="שם החשבון" aria-label="שם החשבון">
       <select class="nwaf" data-id="${a.id}:type" aria-label="סוג">${types(a.type)}</select>
-      <select class="nwaf" data-id="${a.id}:cur" aria-label="מטבע" ${a.auto ? 'disabled' : ''}>${curs(a.cur)}</select>
+      <select class="nwaf" data-id="${a.id}:cur" aria-label="מטבע">${curs(a.cur)}</select>
       <select class="nwaf" data-id="${a.id}:auto" aria-label="מקור הסכום" title="סכום שמגיע לבד מהאתר ומתעדכן חי בשורה העליונה"><option value="">מקור: הזנה ידנית</option>${Object.entries(NW_SRC).map(([k, t]) => `<option value="${k}" ${String(a.auto) === k || (k === 'all' && a.auto && !NW_SRC[a.auto]) ? 'selected' : ''}>חי: ${t}</option>`).join('')}</select>
       <span class="acts"><button type="button" class="link" data-nwmove="${a.id}:-1" title="הקדם" ${i ? '' : 'disabled'}>▲</button><button type="button" class="link" data-nwmove="${a.id}:1" title="הזז אחורה" ${i < N.acc.length - 1 ? '' : 'disabled'}>▼</button><button type="button" class="link danger" data-nwdela="${a.id}">${nwDel === 'a:' + a.id ? 'בטוח? לחץ שוב' : 'מחק'}</button></span>
     </div>`).join('')}
@@ -965,7 +967,7 @@ function nwTable(N, rows){
   const head = `<thead><tr><th rowspan="2" class="dt">תאריך</th>${groups.map((g, i) => `<th colspan="${g.n}" class="grp${i % 2 ? ' alt' : ''}">${esc(g.name) || '&nbsp;'}</th>`).join('')}
       <th colspan="3" class="tt">סה"כ</th><th rowspan="2">שינוי</th><th colspan="2" class="tt">שער</th><th rowspan="2">הערות</th><th rowspan="2"></th></tr>
     <tr>${acc.map((a, j) => `<th class="an g${gi[j] % 2}">${esc(a.name)} <span class="cur">${CUR[a.cur] || ''}</span>${a.auto ? ` <span class="auto" title="${esc(NW_SRC[a.auto] || NW_SRC.all)}, מתעדכן חי בשורה העליונה">חי</span>` : ''}</th>`).join('')}
-      <th class="tt" title="כל החשבונות יחד, דולר ויורו מומרים לשקלים">הכול בש"ח</th><th class="tt" title="סכום החשבונות שבדולרים">דולרים</th><th class="tt" title="סכום החשבונות שביורו">יורו</th><th class="tt">$</th><th class="tt">€</th></tr></thead>`;
+      <th class="tt" title="כל החשבונות יחד, דולר ויורו מומרים לשקלים">הכול בש"ח</th><th class="tt" title="סכום החשבונות שבדולרים, בלי ני&quot;ע">דולרים</th><th class="tt" title="סכום החשבונות שביורו, בלי ני&quot;ע">יורו</th><th class="tt">$</th><th class="tt">€</th></tr></thead>`;
   const body = rows.map((s, i) => {
     const t = nwSum(s), prev = rows[i + 1], pt = prev ? nwSum(prev) : null, d = pt != null ? t - pt : null;
     return `<tr>
@@ -1068,7 +1070,13 @@ app.addEventListener('change', e => {
   const [id, f] = t.dataset.id.split(':');
   if (c.contains('nwaf')){
     const a = N.acc.find(x => x.id === id); if (!a) return;
-    if (f === 'auto'){ if (t.value){ a.auto = t.value; a.cur = 'ILS'; a.type = 'sec'; } else delete a.auto; }
+    if (f === 'auto'){ if (t.value){ if (!a.auto && !N.snaps.some(x => x.v[a.id])) a.cur = t.value === 'usd' ? 'USD' : 'ILS'; a.auto = t.value; a.type = 'sec'; } else delete a.auto; }
+    else if (f === 'cur' && t.value !== a.cur){
+      // amounts already typed keep their worth: convert them at each row's own rate
+      const r = (c, x) => c === 'USD' ? (x.fx || fxRate()) : c === 'EUR' ? (x.eur || eurRate()) : 1;
+      for (const x of N.snaps) if (x.v[a.id] != null) x.v[a.id] = Math.round(x.v[a.id] * r(a.cur, x) / r(t.value, x) * 100) / 100;
+      a.cur = t.value;
+    }
     else a[f] = t.value.trim();
   } else {
     const s = N.snaps.find(x => x.id === id); if (!s) return;
