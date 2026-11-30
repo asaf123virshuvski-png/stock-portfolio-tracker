@@ -1426,7 +1426,7 @@ app.addEventListener('click', e => {
 
 // ---- "תחזיות" part 3: early retirement (FIRE). Year by year: savings from salary, dividends (reinvested), stock growth, other money ----
 // S.plan.fire = {exp, rule, tax, age, pg, og, ri, years, coastAge, other, otherAmt}
-const FI_DEF = {exp: 20000, rule: 300, tax: true, age: '', pg: 6, og: 3, ri: 1, years: 30, coastAge: 60, other: 'nw', otherAmt: 0};
+const FI_DEF = {exp: 20000, rule: 300, tax: true, age: '', pg: 6, og: 3, ri: 1, years: 30, coastAge: 60, other: 'nw', otherAmt: 0, stk: 'site', stkAmt: 0};
 const fiPlan = () => { S.plan = S.plan || {}; S.plan.fire = Object.assign({}, FI_DEF, S.plan.fire || {}); return S.plan.fire; };
 const FI_RULES = [[300, 'כלל 300', 25], [4, '4%', 25], [3.5, '3.5%', 1 / 0.035], [3, '3%', 1 / 0.03]];
 const FI_TAX = 1 / (1 - 0.25 * 0.4); // ~+11%: assume about 40% of what is withdrawn is taxable gain
@@ -1440,7 +1440,7 @@ function fiRun(ov){
   const mult = (FI_RULES.find(r => r[0] === +P.rule) || FI_RULES[0])[2] * (P.tax ? FI_TAX : 1);
   const inf = (Number(SP.inf) || 0) / 100, fx = fxRate();
   const target0 = (Number(P.exp) || 0) * 12 * mult;
-  const stocks0 = siteValueIls(), other0 = fiOther(P, stocks0);
+  const stocks0 = P.stk === 'manual' ? Number(P.stkAmt) || 0 : siteValueIls(), other0 = fiOther(P, P.stk === 'manual' ? siteValueIls() : stocks0);
   // dividends include the extra money from the dividend sliders (one-time + monthly), which also joins the stocks; reinvested here, so no DRIP inside
   const div = fcRun(Object.assign({}, DP, {years: Y, drip: false})), xNow = (Number(DP.extra) || 0) * fx, xMon = (Number(DP.monthly) || 0) * fx;
   const pg = Math.pow(1 + (Number(P.pg) || 0) / 100, 1 / 12) - 1, og = Math.pow(1 + (Number(P.og) || 0) / 100, 1 / 12) - 1;
@@ -1544,8 +1544,9 @@ function fiPage(){
       </div>
       <div class="figrp"><h3><b>3</b> מאיפה הכסף מגיע</h3>
         <ul class="fifrom">
-          <li><span>המניות באתר</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
-          <li><span>שאר הכספים${fiTip('הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}</span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
+          <li><span>המניות${fiTip('שווי המניות והקרנות שמשקיעים בבורסה. "מהאתר" לוקח את השווי מלשונית המניות. אם לא הכנסת מניות לאתר, בחר "ידני" והקלד את השווי בשקלים. את הדיבידנד מגדירים בחלק "דיבידנדים" למעלה (שם אפשר להקליד אותו ידנית).')}</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
+          <li class="chips"><div class="rchips">${chip('stk', 'site', 'מהאתר')}${chip('stk', 'manual', 'ידני')}</div>${P.stk === 'manual' ? inp('stkAmt', 1000, 120, ' ₪') : !R.stocks0 ? '<span class="nm">אין מניות באתר, אפשר להקליד ידנית</span>' : ''}</li>
+          <li><span>שאר הכספים${fiTip('כל הכסף שאינו המניות: פנסיה, קופת גמל, קרן השתלמות, עו"ש, פיקדונות וכו׳. "מ\'כל הכספים\'" לוקח את הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}<div class="nm">פנסיה, קופת גמל, קרן השתלמות, עו"ש וכו׳</div></span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
           ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות עכשיו, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
           <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים" למעלה: הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
@@ -1589,8 +1590,9 @@ app.addEventListener('click', e => {
 app.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-fik]'); if (!b) return;
   const P = fiPlan(), k = b.dataset.fik, v = b.dataset.fiv;
-  P[k] = k === 'other' ? v : +v;
+  P[k] = k === 'other' || k === 'stk' ? v : +v;
   if (k === 'other' && v === 'manual' && !P.otherAmt) P.otherAmt = fiOther({other: 'nw'}, siteValueIls());
+  if (k === 'stk' && v === 'manual' && !P.stkAmt) P.stkAmt = Math.round(siteValueIls());
   render(true); save();
 });
 
