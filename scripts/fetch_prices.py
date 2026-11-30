@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch delayed quotes from Yahoo Finance for the symbols in symbols.txt.
 
-Writes prices.json: {"updated": ISO time, "fx": USD->ILS, "quotes": {SYMBOL: {...}}}.
+Writes prices.json: {"updated": ISO time, "fx": USD->ILS, "eur": EUR->ILS, "quotes": {SYMBOL: {...}}}.
 Tel Aviv symbols end with .TA; Yahoo quotes them in agorot (ILA), converted here to shekels.
 """
 import json, sys, time, urllib.request, urllib.parse
@@ -131,7 +131,12 @@ def main(src, dst, universe=None):
         fx = quote("ILS=X")["price"]
     except Exception as e:
         print(f"failed fx: {e}", file=sys.stderr)
-    out = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fx": fx, "quotes": quotes, "failed": failed}
+    eur = None
+    try:
+        eur = quote("EURILS=X")["price"]
+    except Exception as e:
+        print(f"failed eur: {e}", file=sys.stderr)
+    out = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fx": fx, "eur": eur, "quotes": quotes, "failed": failed}
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     print(f"{len(quotes)} quotes, {len(failed)} failed, fx={fx}")
