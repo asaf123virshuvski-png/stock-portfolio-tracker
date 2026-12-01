@@ -473,6 +473,9 @@ ul.fifrom b{font-variant-numeric:tabular-nums}
 .cmpt thead th .nm{font-weight:400;white-space:normal;min-width:80px}
 .cmpdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:middle}
 .cmpbest{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.lotbtn{float:right;margin-left:4px;padding:2px 2px 0}
+.lotd{font-size:12px;color:var(--muted)}
+tr.lot td{font-size:13px}
 .salink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)}
 .salink:hover{color:var(--accent);border-bottom-color:var(--accent)}
 @media(max-width:979px){#fc .fcsl{order:-1}}
@@ -540,6 +543,8 @@ function th(table, key, label){
   return `<th class="sort${on ? ' on' : ''}" data-sort="${table}:${key}" aria-sort="${on ? (SORT[table].d > 0 ? 'ascending' : 'descending') : 'none'}">${label}<span class="ar">${on ? (SORT[table].d > 0 ? '▲' : '▼') : ''}</span></th>`;
 }
 const LS_OPEN = 'portfolio-tracker-open-sales';
+const LS_OPENH = 'portfolio-tracker-open-holds';
+let openHold = new Set(); try { openHold = new Set(JSON.parse(localStorage.getItem(LS_OPENH) || '[]')); } catch(e){}
 let openSales = new Set(); try { openSales = new Set(JSON.parse(localStorage.getItem(LS_OPEN) || '[]')); } catch(e){}
 let ilAddOpen = false, ilEdit = null, ilSellOpen = false, ilSaleEdit = null;
 let artifactApi = null, mode = 'loading', publishTimer = null, showClosed = false, txType = 'buy', pendingDelete = null;
@@ -631,7 +636,7 @@ function compute(){
   const txs = [...S.tx].sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id);
   for (const t of txs){
     const p = pos[t.sym] ||= {sym:t.sym, qty:0, cost:0, realized:0, div:0, lots:[]};
-    if (t.type === 'buy'){ p.cost += t.qty*t.price + (t.fee||0); p.qty += t.qty; p.lots.push({q: t.qty, c: t.qty*t.price + (t.fee||0)}); }
+    if (t.type === 'buy'){ p.cost += t.qty*t.price + (t.fee||0); p.qty += t.qty; p.lots.push({q: t.qty, c: t.qty*t.price + (t.fee||0), d: t.date, q0: t.qty, pr: t.price, id: t.id}); }
     else if (t.type === 'sell'){
       // Cost of the shares sold: FIFO takes the earliest purchases first; 'avg' uses the average cost of all shares held.
       let removed;
@@ -821,6 +826,12 @@ function tablesFor(L, O, C, SL, ils, B){
   const nameCell = (sym, name, extra) => ils
     ? `<div class="ilname">${esc(name || sym)}</div><div class="ilnum">${esc(sym)}${extra || ''}</div>`
     : `<div class="sym"><a class="salink" href="${saUrl(sym)}" target="_blank" rel="noopener" title="פתח ב-Stock Analysis">${esc(sym)}</a></div><div class="nm">${esc(name)}${extra || ''}</div>`;
+  const lotRows = (p, lots) => lots.map(l => { const v = l.q * (p.price || 0), un = v - l.c, pc = l.c > 0 ? un / l.c : null, yrs = (Date.now() - Date.parse(l.d)) / (365.25 * 864e5);
+    return `<tr class="sub lot"><td>${esc(dmy(l.d))}<div class="nm">קנייה · ${yrs >= 1 ? `מוחזק ${yrs.toFixed(1)} שנים` : `לפני ${Math.max(1, Math.round(yrs * 12))} חודשים`}</div></td><td></td>
+      <td class="num">${l.q.toLocaleString('en-US',{maximumFractionDigits:4})}${Math.abs(l.q - l.q0) > 1e-9 ? `<div class="nm">מתוך ${l.q0.toLocaleString('en-US',{maximumFractionDigits:4})}, השאר נמכר</div>` : ''}</td>
+      <td class="num">${U(l.pr, p.cur)}<div class="nm">עלות ${fmt(l.c, p.cur)}</div></td><td></td><td></td><td></td>
+      <td class="num">${fmt(v, p.cur)}</td><td class="num ${cls(un)}">${fmtSigned(un, p.cur)}</td><td class="num ${cls(un)}">${pct(pc)}</td>
+      <td class="num net ${cls(un)}">${fmtSigned(un * (1 - TAX), p.cur)}</td><td class="num net ${cls(un)}">${pc != null ? pct(pc * (1 - TAX)) : '—'}</td><td></td><td></td><td></td></tr>`; }).join('');
   const holdRows = sortRows(showClosed ? L : O, hk, {
     sym: p => p.sym, sec: secKey, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
     value: p => T(p.value, p.cur), unreal: p => p.qty > 0 ? T(p.unreal, p.cur) : null,
@@ -831,9 +842,11 @@ function tablesFor(L, O, C, SL, ils, B){
     const badge = p.src === 'live' ? `<span class="badge live">חי</span>` : p.manual ? `<span class="badge man">ידני</span>` : '';
     const when = p.src === 'live' ? (p.priceT ? hm(p.priceT) : '') : (p.priceDate ? 'עודכן ' + dmy(p.priceDate) : '');
     const back = p.manual && (!ils || (S.stocks[p.sym] || {}).yahoo) ? ` <button class="link" data-unpin="${esc(p.sym)}">חזור למחיר חי</button>` : '';
+    const lots = !ils && p.qty > 0 ? (p.lots || []).filter(l => l.q > 1e-9) : [], lotOpen = lots.length && openHold.has(p.sym);
+    const lotTxt = lots.length ? (lots.length === 1 ? `נקנתה ${dmy(lots[0].d)}` : `${lots.length} קניות · הראשונה <bdi>${dmy(lots[0].d)}</bdi>`) : '';
     return `
-    <tr class="${p.qty<=0?'closed':''}">
-      <td>${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (ils ? ` <button class="link" data-editsym="${esc(p.sym)}">ערוך</button><button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
+    <tr class="${p.qty<=0?'closed':''}${lotOpen ? ' grp open' : ''}">
+      <td>${lots.length ? `<button class="grpbtn lotbtn" data-hgrp="${esc(p.sym)}" aria-expanded="${!!lotOpen}" title="הצג את הקניות"><span class="car">${lotOpen ? '▾' : '◂'}</span></button>` : ''}${nameCell(p.sym, p.name, (p.qty<=0?' · נמכרה':'') + (lotTxt ? `<div class="lotd">${lotTxt}</div>` : '') + (ils ? ` <button class="link" data-editsym="${esc(p.sym)}">ערוך</button><button class="link danger" data-delsym="${esc(p.sym)}">${pendingDelete==='sym:'+p.sym?'בטוח? לחץ שוב':'מחק'}</button>` : ''))}</td>
       ${ils ? '' : secTd(p.sym)}<td class="num">${p.qty.toLocaleString('en-US',{maximumFractionDigits:4})}</td>
       <td class="num">${U(p.avg, p.cur)}</td>
       <td class="num"><input class="priceIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}"${ils ? ' data-ag="1"' : ''} value="${p.price != null ? +(p.price * (ils ? 100 : 1)).toFixed(ils ? 2 : 4) : ''}" aria-label="מחיר נוכחי ${esc(p.sym)}"><div class="nm">${badge} ${esc(when)}${back}</div></td>
@@ -845,7 +858,7 @@ function tablesFor(L, O, C, SL, ils, B){
       <td class="num net ${cls(p.unreal)}">${p.qty>0 && p.unrealPct != null ? pct(p.unrealPct * (1 - TAX)) : '—'}</td>
       <td class="num"><input class="divIn" type="number" step="any" min="0" data-sym="${esc(p.sym)}" value="${p.div ? +p.div.toFixed(2) : ''}" placeholder="0" aria-label="סה״כ דיבידנדים ${esc(p.sym)} ב-${CUR[p.cur]}"><div class="nm" title="${p.divDate ? 'עודכן ' + esc(dmy(p.divDate)) : ''}">${p.div && p.cost > 0 ? (p.div/p.cost*100).toFixed(2) + '% מהעלות' : ''}</div></td>
       ${ils ? '' : yldTd(p)}${totalCell(holdNet(p), p.cost, p.cur)}
-    </tr>${ils && ilEdit === p.sym ? `<tr class="editrow"><td colspan="12">${ilEditForm(p)}</td></tr>` : ''}`;
+    </tr>${lotOpen ? lotRows(p, lots) : ''}${ils && ilEdit === p.sym ? `<tr class="editrow"><td colspan="12">${ilEditForm(p)}</td></tr>` : ''}`;
   }).join('');
 
   // One row per symbol: sums and weighted averages of all its sales; click the symbol to see each sale.
@@ -2664,6 +2677,12 @@ app.addEventListener('click', e => {
   if (t.id === 'syncOn'){ const v = (app.querySelector('#syncToken') || {}).value || ''; syncConnect(v.trim()); return; }
   if (t.id === 'syncNow'){ syncPull(true); return; }
   if (t.id === 'syncOff'){ SYNC = {}; storeSync(); syncState = ''; render(true); return; }
+  const hb = t.closest && t.closest('[data-hgrp]');
+  if (hb){
+    const k = hb.dataset.hgrp; openHold.has(k) ? openHold.delete(k) : openHold.add(k);
+    try { localStorage.setItem(LS_OPENH, JSON.stringify([...openHold])); } catch(e){}
+    render(true); return;
+  }
   const gb = t.closest && t.closest('[data-grp]');
   if (gb){
     const k = gb.dataset.grp; openSales.has(k) ? openSales.delete(k) : openSales.add(k);
