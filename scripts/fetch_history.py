@@ -105,6 +105,8 @@ def main(src, dst, universe=None):
     with open(src, encoding="utf-8") as f:
         symbols = sorted({ln.split("#")[0].strip().upper() for ln in f} - {""})
     symbols = [s for s in symbols if not s.endswith(".TA")]
+    # a few common funds, so the compare panel has something to measure against
+    symbols = sorted(set(symbols) | {"QQQ", "VOO", "VTI", "VT", "SCHD", "VYM", "DIA", "IWM", "VXUS", "BND", "GLD"})
     old = {}
     try:  # the previous history.json (downloaded to dst by the workflow): sectors are kept, they rarely change
         with open(dst, encoding="utf-8") as f:

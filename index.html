@@ -456,6 +456,23 @@ ul.fifrom b{font-variant-numeric:tabular-nums}
 .fcadvb{display:grid;gap:12px}
 .figrp .fcadv{margin:8px 0}
 .fiall{margin-top:8px}
+.cmpsel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
+.cmptag{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--cc);border-radius:999px;padding:3px 6px 3px 10px;font-weight:600;font-size:13.5px}
+.cmptag i{width:10px;height:10px;border-radius:50%;background:var(--cc)}
+.cmptag button{border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
+.cmptag button:hover{color:var(--text)}
+.cmpadd{max-width:220px;padding:5px 8px;border-radius:999px}
+.cmpwrap{direction:ltr}
+.cmpwrap .hl{fill:none;stroke-width:2}
+.hg.h0{stroke:var(--muted);stroke-opacity:.5}
+.cmpt th{font-weight:500;color:var(--muted);text-align:right;white-space:normal;min-width:110px}
+.cmp .toolbar{flex-wrap:wrap}
+.cmp .toolbar .rchips{flex-wrap:wrap}
+.cmp .rchip{white-space:nowrap}
+.cmpt thead th{color:var(--text);font-weight:600;vertical-align:bottom}
+.cmpt thead th .nm{font-weight:400;white-space:normal;min-width:80px}
+.cmpdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:middle}
+.cmpbest{font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .salink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)}
 .salink:hover{color:var(--accent);border-bottom-color:var(--accent)}
 @media(max-width:979px){#fc .fcsl{order:-1}}
@@ -1733,6 +1750,106 @@ function histHover(ev){
 app.addEventListener('pointermove', histHover);
 app.addEventListener('pointerleave', () => histHover({target: app}), true);
 
+// ---- compare stocks: price change over a chosen range (weekly closes, split-adjusted, no dividends) + a side-by-side table ----
+const CMP_COL = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c7)', 'var(--c5)'];
+const CMP_R = [['6m', '6 חודשים', 0.5], ['ytd', 'מתחילת השנה', 0], ['1y', 'שנה', 1], ['3y', '3 שנים', 3], ['5y', '5 שנים', 5], ['10y', '10 שנים', 10], ['max', 'הכול', 99]];
+let CMPCH = null;
+const cmpState = () => { S.cmp = S.cmp && Array.isArray(S.cmp.syms) ? S.cmp : {syms: [], range: '5y'}; return S.cmp; };
+const cmpName = sym => (S.stocks[sym] || {}).name || (Q[sym] || {}).name || '';
+function cmpSeries(sym, range){
+  const D = HIST.d, a = HIST.s[sym]; if (!a) return null;
+  const r = CMP_R.find(x => x[0] === range) || CMP_R[4];
+  const cut = range === 'ytd' ? new Date().getFullYear() + '-01-01' : range === 'max' ? '' : new Date(Date.now() - r[2] * 365.25 * 864e5).toISOString().slice(0, 10);
+  let i0 = D.findIndex((d, i) => d >= cut && a[i] != null); if (i0 < 0) return null;
+  const pts = []; for (let i = i0; i < D.length; i++) if (a[i] != null) pts.push({d: D[i], v: a[i]});
+  const q = Q[sym]; if (q && q.price) pts.push({d: today(), v: q.price, now: true});
+  return pts.length > 1 ? pts : null;
+}
+function cmpRow(sym, range){
+  const pts = cmpSeries(sym, range), q = Q[sym] || {}, price = q.price || (pts ? pts[pts.length - 1].v : null);
+  const di = (HIST.div || {})[sym], rate = divRate(di), m = mainSector(sym), held = compute().pos[sym];
+  const ch = pts ? pts[pts.length - 1].v / pts[0].v - 1 : null, yrs = pts ? (Date.parse(pts[pts.length - 1].d) - Date.parse(pts[0].d)) / (365.25 * 864e5) : 0;
+  const c5 = fiCagr(sym, 5), hi = hi3({sym, price});
+  return {sym, name: cmpName(sym), price, ch, cagr: pts && yrs >= 1.5 ? Math.pow(1 + ch, 1 / yrs) - 1 : null, c5: c5 ? c5.g : null,
+    yld: price && rate ? rate / price : (di ? 0 : null), n: di ? di.n : null, g5: di && di.g5 != null ? di.g5 : null, sec: m ? m.lbl + (m.f < 0.97 ? ` (${Math.round(m.f * 100)}%)` : '') : null,
+    off: hi ? hi.off : null, held: held && held.qty > 0 ? held.value : null};
+}
+function cmpPanel(){
+  if (!HIST || !HIST.s) return '';
+  const C = cmpState(), avail = Object.keys(HIST.s).sort();
+  C.syms = C.syms.filter(s => HIST.s[s]);
+  if (!C.syms.length){ const mine = Object.values(compute().pos).filter(p => p.qty > 0 && p.cur !== 'ILS' && HIST.s[p.sym]).sort((a, b) => b.value - a.value); C.syms = [...new Set(['SPY', ...(mine[0] ? [mine[0].sym] : [])])]; }
+  const series = C.syms.map(s => ({sym: s, pts: cmpSeries(s, C.range)})).filter(x => x.pts);
+  // align on dates: % change from each series' first point in range
+  const dates = [...new Set(series.flatMap(x => x.pts.map(p => p.d)))].sort();
+  const W = 820, H = 280, L = 8, Rr = 62, T = 14, Bm = 26;
+  const lines = series.map(x => { const b = x.pts[0].v, m = new Map(x.pts.map(p => [p.d, p.v / b - 1])); return {sym: x.sym, m}; });
+  const vals = lines.flatMap(l => [...l.m.values()]);
+  let lo = Math.min(0, ...vals), hi = Math.max(0.01, ...vals);
+  const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4 || 0.01))), nice = [1, 2, 2.5, 5, 10].map(m => m * step).find(m => (hi - lo) / m <= 5) || step * 10;
+  hi = Math.ceil(hi / nice) * nice; lo = Math.floor(lo / nice) * nice;
+  const n = dates.length, x = i => L + (n > 1 ? i / (n - 1) : 0.5) * (W - L - Rr), y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - Bm);
+  let grid = '';
+  for (let g = lo; g <= hi + 1e-9; g += nice) grid += `<line x1="${L}" x2="${W - Rr}" y1="${y(g).toFixed(1)}" y2="${y(g).toFixed(1)}" class="hg${Math.abs(g) < 1e-9 ? ' h0' : ''}"/><text x="${W - Rr + 6}" y="${(y(g) + 4).toFixed(1)}" class="ht">${g > 0 ? '+' : ''}${(g * 100).toFixed(nice < 0.05 ? 1 : 0)}%</text>`;
+  let yl = '', last = '', every = n > 300 ? 2 : 1, cnt = 0;
+  dates.forEach((d, i) => { const yr = d.slice(0, 4); if (yr !== last && i > 0){ if (cnt++ % every === 0) yl += `<text x="${x(i).toFixed(1)}" y="${H - 6}" class="ht" text-anchor="middle">${yr}</text>`; } last = yr; });
+  if (n && dates[0].slice(0, 4) === dates[n - 1].slice(0, 4)) dates.forEach((d, i) => { if (d.slice(8) <= '07' && i > 0) yl += `<text x="${x(i).toFixed(1)}" y="${H - 6}" class="ht" text-anchor="middle">${+d.slice(5, 7)}/${d.slice(2, 4)}</text>`; });
+  const idx = new Map(dates.map((d, i) => [d, i]));
+  const paths = lines.map((l, k) => { let p = '', pen = false; dates.forEach((d, i) => { const v = l.m.get(d); if (v == null) return; p += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+    const lastD = [...l.m.keys()].pop(), lv = l.m.get(lastD);
+    return `<path d="${p}" class="hl" style="stroke:${CMP_COL[C.syms.indexOf(l.sym) % CMP_COL.length]}"/><circle cx="${x(idx.get(lastD)).toFixed(1)}" cy="${y(lv).toFixed(1)}" r="4" fill="${CMP_COL[C.syms.indexOf(l.sym) % CMP_COL.length]}" stroke="var(--card)" stroke-width="2"/>`; }).join('');
+  CMPCH = {dates, lines, x0: L, w: W - L - Rr, vw: W};
+  const rows = C.syms.map(s => cmpRow(s, C.range));
+  const best = (k, hiGood = true) => { const v = rows.map(r => r[k]).filter(z => z != null); return v.length > 1 ? (hiGood ? Math.max(...v) : Math.min(...v)) : null; };
+  const bests = {ch: best('ch'), cagr: best('cagr'), c5: best('c5'), yld: best('yld'), g5: best('g5')};
+  const pc = (v, k) => v == null ? '<span class="nm">—</span>' : `<span class="${k && bests[k] === v ? 'cmpbest ' : ''}${k === 'yld' ? '' : cls(v)}">${k === 'yld' ? '' : v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
+  const rlabel = (CMP_R.find(r => r[0] === C.range) || CMP_R[4])[1];
+  const tr = (lbl, f, tip) => `<tr><th>${lbl}${tip ? ` <span class="info" tabindex="0" data-tip="${esc(tip)}">i</span>` : ''}</th>${rows.map(f).map(v => `<td class="num">${v}</td>`).join('')}</tr>`;
+  return `<div class="panel cmp"><div class="toolbar"><h2>השוואת מניות <span class="info" tabindex="0" data-tip="בכמה אחוז עלה המחיר של כל מניה מתחילת התקופה שבחרת, לפי מחירי סגירה שבועיים (מתוקנים לפיצולים, בלי דיבידנדים). אפשר להשוות את המניות שהחזקת אי פעם, ועוד כמה מדדים נפוצים.">i</span></h2>
+      <div class="rchips">${CMP_R.map(([k, t]) => `<button type="button" class="rchip${C.range === k ? ' on' : ''}" data-cmpr="${k}">${t}</button>`).join('')}</div></div>
+    <div class="cmpsel">${C.syms.map((s, k) => `<span class="cmptag" style="--cc:${CMP_COL[k % CMP_COL.length]}"><i></i>${esc(s)}<button type="button" data-cmpdel="${esc(s)}" aria-label="הסר ${esc(s)}">×</button></span>`).join('')}
+      ${C.syms.length < 6 ? `<select class="cmpadd" aria-label="הוסף מניה להשוואה"><option value="">+ הוסף מניה</option>${avail.filter(s => !C.syms.includes(s)).map(s => `<option value="${esc(s)}">${esc(s)}${cmpName(s) ? ' · ' + esc(cmpName(s)).slice(0, 30) : ''}</option>`).join('')}</select>` : '<span class="nm">עד 6 מניות</span>'}</div>
+    ${series.length ? `<div class="hwrap cmpwrap"><svg viewBox="0 0 ${W} ${H}" class="hchart" role="img" aria-label="השוואת עליית מחיר">${grid}${yl}${paths}
+      <line class="hx" x1="0" x2="0" y1="${T}" y2="${H - Bm}" style="display:none"/><rect x="${L}" y="${T}" width="${W - L - Rr}" height="${H - T - Bm}" fill="transparent" class="cmphit"/></svg><div class="htip" hidden></div></div>` : '<div class="empty">אין נתונים לתקופה הזו</div>'}
+    <div class="tablewrap"><table class="cmpt"><thead><tr><th></th>${rows.map((r, k) => `<th class="num"><span class="cmpdot" style="background:${CMP_COL[k % CMP_COL.length]}"></span><a class="salink" href="${saUrl(r.sym)}" target="_blank" rel="noopener">${esc(r.sym)}</a><div class="nm">${esc(r.name).slice(0, 26)}</div></th>`).join('')}</tr></thead><tbody>
+      ${tr('מחיר', r => r.price ? fmt(r.price, 'USD') : '—')}
+      ${tr(`שינוי ב${rlabel === 'הכול' ? 'כל התקופה' : rlabel === 'מתחילת השנה' ? 'שנה הנוכחית' : '-' + rlabel}`, r => pc(r.ch, 'ch'), 'עליית המחיר בתקופה שבחרת, בלי דיבידנדים.')}
+      ${tr('בממוצע לשנה', r => pc(r.cagr, 'cagr'), 'קצב העלייה השנתי בתקופה שבחרת (מוצג רק לתקופה של שנה וחצי ומעלה).')}
+      ${tr('ממוצע 5 שנים', r => pc(r.c5, 'c5'), 'קצב עליית המחיר השנתי ב-5 השנים האחרונות.')}
+      ${tr('מהשיא ב-3 שנים', r => r.off == null ? '<span class="nm">—</span>' : r.off > -0.005 ? '<span class="up">בשיא</span>' : `<span class="down">${(r.off * 100).toFixed(1)}%</span>`)}
+      ${tr('תשואת דיבידנד', r => pc(r.yld, 'yld'), 'הדיבידנד השנתי למניה (התשלום האחרון כפול מספר התשלומים בשנה), חלקי המחיר. לפני מס.')}
+      ${tr('תשלומים בשנה', r => r.n != null ? (r.n || '—') : '—')}
+      ${tr('צמיחת הדיבידנד (5 שנים)', r => pc(r.g5, 'g5'), 'בכמה גדל הדיבידנד השנתי בממוצע לשנה ב-5 השנים האחרונות.')}
+      ${tr('סקטור', r => r.sec ? esc(r.sec) : '—')}
+      ${tr('יש לך', r => r.held ? fmt(r.held, 'USD', 0) : '<span class="nm">—</span>')}
+    </tbody></table></div></div>`;
+}
+function cmpHover(ev){
+  const wrap = app.querySelector('.cmpwrap'); if (!wrap || !CMPCH) return;
+  const hit = ev.target.closest && ev.target.closest('.cmphit'), tip = wrap.querySelector('.htip'), line = wrap.querySelector('.hx');
+  if (!hit){ tip.hidden = true; line.style.display = 'none'; return; }
+  const {dates, lines, x0, w, vw} = CMPCH, R = hit.ownerSVGElement.getBoundingClientRect(), sx = (ev.clientX - R.left) * vw / R.width;
+  const i = Math.max(0, Math.min(dates.length - 1, Math.round((sx - x0) / w * (dates.length - 1)))), px = x0 + (dates.length > 1 ? i / (dates.length - 1) : .5) * w, C = cmpState();
+  line.setAttribute('x1', px); line.setAttribute('x2', px); line.style.display = '';
+  const d = dates[i], at = l => { for (let j = i; j >= 0; j--){ const v = l.m.get(dates[j]); if (v != null) return v; } return null; };
+  tip.innerHTML = `<b>${d === today() ? 'היום' : dmy(d)}</b>` + lines.map(l => ({l, v: at(l)})).sort((a, b) => (b.v ?? -9) - (a.v ?? -9)).map(({l, v}) => `<div><i style="background:${CMP_COL[C.syms.indexOf(l.sym) % CMP_COL.length]}"></i>${esc(l.sym)} ${v == null ? '—' : (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '%'}</div>`).join('');
+  tip.hidden = false;
+  const left = px / vw * R.width; tip.style.left = Math.min(Math.max(left - tip.offsetWidth / 2, 0), R.width - tip.offsetWidth) + 'px';
+}
+app.addEventListener('pointermove', cmpHover);
+app.addEventListener('pointerleave', () => cmpHover({target: app}), true);
+app.addEventListener('click', e => {
+  const r = e.target.closest && e.target.closest('[data-cmpr],[data-cmpdel]'); if (!r) return;
+  const C = cmpState();
+  if (r.dataset.cmpr) C.range = r.dataset.cmpr; else C.syms = C.syms.filter(s => s !== r.dataset.cmpdel);
+  render(true); save();
+});
+app.addEventListener('change', e => {
+  const t = e.target; if (!t.classList || !t.classList.contains('cmpadd') || !t.value) return;
+  const C = cmpState(); if (!C.syms.includes(t.value) && C.syms.length < 6) C.syms.push(t.value);
+  render(true); save();
+});
+
 // ---- backups: a file download, a weekly reminder, and weekly copies inside the sync gist ----
 const LS_LASTBK = 'portfolio-tracker-lastbackup', LS_SNOOZE = 'portfolio-tracker-backup-snooze';
 const lsNum = k => { try { return +localStorage.getItem(k) || 0; } catch(e){ return 0; } };
@@ -2267,6 +2384,7 @@ function render(keepForm){
           ${bySec ? donut(sec, B, {unit: 'סקטורים', barsLabel: 'כל הסקטורים לפי גודל'}) : donut(allocItems, B)}</div>`; })() : ''}
       ${openUS.length ? divPanel(openUS, salesUS, tot, B) : ''}
     </div>
+    ${cmpPanel()}
     ${divTable(openUS, B)}
     <div class="sect-ils"><h2 class="sect-h">מניות בשקלים</h2><div class="hint" style="margin:-6px 0 12px">מוסיפים נייר בכפתור + שבטבלה. מחירים ליחידה באגורות, כמו אצל הברוקר, ואת המחיר הנוכחי מעדכנים ידנית בעמודת "מחיר נוכחי".</div>
     ${tablesFor(listIL, openIL, closedIL, salesIL, true, B)}</div>
