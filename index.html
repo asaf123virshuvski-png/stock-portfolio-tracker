@@ -456,6 +456,8 @@ ul.fifrom b{font-variant-numeric:tabular-nums}
 .fcadvb{display:grid;gap:12px}
 .figrp .fcadv{margin:8px 0}
 .fiall{margin-top:8px}
+.salink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)}
+.salink:hover{color:var(--accent);border-bottom-color:var(--accent)}
 @media(max-width:979px){#fc .fcsl{order:-1}}
 .fit tr.firow1{cursor:pointer}
 .fit tr.firow1:hover td{background:var(--accent-soft)}
@@ -801,7 +803,7 @@ function tablesFor(L, O, C, SL, ils, B){
   const U = (v, c) => ils ? ag(v) : fmt(v, c); // per-unit price
   const nameCell = (sym, name, extra) => ils
     ? `<div class="ilname">${esc(name || sym)}</div><div class="ilnum">${esc(sym)}${extra || ''}</div>`
-    : `<div class="sym">${esc(sym)}</div><div class="nm">${esc(name)}${extra || ''}</div>`;
+    : `<div class="sym"><a class="salink" href="${saUrl(sym)}" target="_blank" rel="noopener" title="פתח ב-Stock Analysis">${esc(sym)}</a></div><div class="nm">${esc(name)}${extra || ''}</div>`;
   const holdRows = sortRows(showClosed ? L : O, hk, {
     sym: p => p.sym, sec: secKey, qty: p => p.qty, avg: p => p.avg, price: p => p.price, day: p => p.dayChg,
     value: p => T(p.value, p.cur), unreal: p => p.qty > 0 ? T(p.unreal, p.cur) : null,
@@ -1789,6 +1791,8 @@ function exportCsv(){
 
 // ---- dividend details per stock, from Yahoo dividend history (history.json "div", refreshed daily) ----
 const DIV_TAX = 0.25; // US dividends: 25% withheld at source for Israeli residents
+// link to the symbol's page on stockanalysis.com (funds live under /etf/)
+const saUrl = sym => { const y = ySym(sym).toLowerCase(), sec = HIST && HIST.sec && HIST.sec[ySym(sym)]; return `https://stockanalysis.com/${sec && sec.etf ? 'etf' : 'stocks'}/${encodeURIComponent(y)}/`; };
 // highest price in the last 3 years (weekly highs from history.json, split-adjusted; today's price counts if it is higher)
 function hi3(p){
   const h = HIST && HIST.hi3 && HIST.hi3[ySym(p.sym)]; if (!h || !h.p) return null;

@@ -96,7 +96,7 @@ def secinfo(symbol):
         for src, key in (("bondPosition", "bonds"), ("cashPosition", "cash"), ("preferredPosition", "bonds")):
             if ac.get(src, 0) > 0.005:
                 out[key] = round(out.get(key, 0) + ac[src], 4)
-        return {"w": out} if out else None
+        return {"w": out, "etf": 1} if out else None
     sec = (info.get("sector") or "").strip().lower()
     return {"w": {SECTOR_KEYS.get(sec, "other"): 1.0}} if sec else None
 
