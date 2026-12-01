@@ -1223,9 +1223,20 @@ function fcSiteFwd(){ // next 12 months of dividends from the dollar holdings, a
   const g = divForecast(open).reduce((a, x) => a + x.gross, 0);
   return g > 0 ? g * (1 - DIV_TAX) : null;
 }
+// the app's figure is a snapshot: buys and sells made after it add or remove their yearly dividend (last payment × payments a year, after tax)
+function fcAppDelta(){
+  const app = S.plan && S.plan.app; if (!app || !HIST || !HIST.div) return {v: 0, n: 0};
+  const since = app.date || '2026-11-30'; let v = 0, n = 0;
+  for (const t of S.tx){
+    if ((t.type !== 'buy' && t.type !== 'sell') || t.date <= since || ((S.stocks[t.sym] || {}).cur || 'USD') === 'ILS') continue;
+    const r = divRate(divInfo(t.sym)); if (!r) continue;
+    v += (t.type === 'buy' ? 1 : -1) * t.qty * r * (1 - DIV_TAX); n++;
+  }
+  return {v, n, since};
+}
 function fcBase(P){
   const app = S.plan && S.plan.app;
-  if (P.src === 'app' && app && app.fwd) return app.fwd;
+  if (P.src === 'app' && app && app.fwd) return Math.max(0, app.fwd + fcAppDelta().v);
   if (P.src === 'manual') return Number(P.base) || 0;
   return fcSiteFwd() || (app && app.fwd) || Number(P.base) || 0;
 }
@@ -1294,7 +1305,7 @@ function fcPage(){
     <div class="fcgrid">
       <div class="fcset">
         <div class="fcrow"><span class="fl">ההכנסה של היום (12 חודשים, נטו)</span><div class="rchips">${src('site', 'לפי האתר', !site)}${src('app', 'לפי האפליקציה', !(app && app.fwd))}${src('manual', 'ידני')}</div>
-          ${P.src === 'manual' ? `<input class="fcin" data-fc="base" type="number" min="0" step="10" value="${esc(P.base || '')}" placeholder="$ בשנה">` : `<div class="nm">${fmt(fcBase(P), 'USD', 0)} בשנה${P.src === 'site' ? ' · לפי הדיבידנד האחרון של כל מניה, אחרי 25% מס' : ''}</div>`}</div>
+          ${P.src === 'manual' ? `<input class="fcin" data-fc="base" type="number" min="0" step="10" value="${esc(P.base || '')}" placeholder="$ בשנה">` : `<div class="nm">${fmt(fcBase(P), 'USD', 0)} בשנה${P.src === 'site' ? ' · לפי הדיבידנד האחרון של כל מניה, אחרי 25% מס' : P.src === 'app' ? (() => { const dl = fcAppDelta(); return dl.n ? ` · ${fmt(app.fwd, 'USD', 0)} מהאפליקציה ${dl.v >= 0 ? '+' : '−'} ${fmt(Math.abs(dl.v), 'USD', 0)} מ-${dl.n} ${dl.n === 1 ? 'פעולה' : 'פעולות'} מאז <bdi>${dmy(dl.since)}</bdi>` : ` · מהאפליקציה, נכון ל-<bdi>${dmy(dl.since || app.date || '2026-11-30')}</bdi>. קניות ומכירות מאז מתווספות לבד`; })() : ''}</div>`}</div>
         <div class="fcrow"><span class="fl">צמיחת הדיבידנד בשנה</span><div class="rchips">${gs.map(([t, v, tip]) => `<button type="button" class="rchip${+P.g === +v ? ' on' : ''}" data-fcg="${v}" title="${esc(tip)}">${t} ${v}%</button>`).join('')}</div></div>
         <div class="fcrow"><span class="fl">לכמה שנים קדימה</span><div class="rchips">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="rchip${+P.years === n ? ' on' : ''}" data-fcy="${n}">${n}</button>`).join('')}</div></div>
         ${fcAdv('div', `
@@ -3007,7 +3018,7 @@ function restoreData(d){
     for (const t of d.tx) if (!ids.has(t.id) && added.has(t.sym)) S.tx.push(t);
     const n = added.size;
     const k = d.nw ? nwMerge(d.nw) : 0, pl = d.plan && typeof d.plan === 'object';
-    if (pl){ S.plan = S.plan || {}; for (const [key, val] of Object.entries(d.plan)) S.plan[key] = Object.assign({}, S.plan[key] || {}, val); }
+    if (pl){ S.plan = S.plan || {}; if (d.plan.app && !d.plan.app.date) d.plan.app.date = today(); for (const [key, val] of Object.entries(d.plan)) S.plan[key] = Object.assign({}, S.plan[key] || {}, val); }
     const msg = [n ? `נוספו ${n} ניירות` : '', k ? `נוספו ${k} עדכונים ל"כל הכספים"` : '', pl ? 'נטענו הנחות לתחזיות' : ''].filter(Boolean).join(' · ');
     if (k) VIEW = 'nw'; else if (pl) VIEW = 'fc';
     render(); setMsg('bmsg', msg || 'כל מה שבקובץ כבר קיים', !!msg); save();
