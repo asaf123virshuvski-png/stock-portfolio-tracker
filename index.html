@@ -981,10 +981,11 @@ let nwDel = null, nwSplit = 'type', nwAccOpen = false, NWCH = null;
 const NW_TYPES = {cash: 'עו"ש ומזומן', deposit: 'פיקדונות', sec: 'ניירות ערך', pension: 'פנסיה', study: 'קרן השתלמות', gemel: 'קופת גמל', kids: 'חיסכון לילדים', other: 'אחר'};
 const NW_LIQUID = new Set(['cash', 'deposit', 'sec']);
 const NW_TEMPLATE = [
-  ['בנק', 'עו"ש', 'cash', 'ILS'], ['בנק', 'פיקדונות', 'deposit', 'ILS'], ['בנק', 'מט"ח דולר', 'cash', 'USD'], ['בנק', 'מט"ח יורו', 'cash', 'EUR'], ['בנק', 'ני"ע דולרי', 'sec', 'ILS', 'usd'], ['בנק', 'ני"ע שקלי', 'sec', 'ILS', 'ils'],
+  ['בנק', 'עו"ש', 'cash', 'ILS'], ['בנק', 'פיקדונות', 'deposit', 'ILS'], ['בנק', 'מט"ח דולר', 'cash', 'USD'], ['בנק', 'מט"ח יורו', 'cash', 'EUR'], ['בנק', 'ני"ע דולרי', 'sec', 'USD', 'usd'], ['בנק', 'ני"ע שקלי', 'sec', 'ILS', 'ils'],
   ['חיסכון ארוך טווח', 'פנסיה', 'pension', 'ILS'], ['חיסכון ארוך טווח', 'קרן השתלמות', 'study', 'ILS'], ['חיסכון ארוך טווח', 'קופת גמל להשקעה', 'gemel', 'ILS'],
-  ['ילדים', 'חיסכון לכל ילד', 'kids', 'ILS'], ['מזומן', 'מזומן', 'cash', 'ILS'],
+  ['מזומן', 'שקלי', 'cash', 'ILS'], ['מזומן', 'דולרי', 'cash', 'USD'], ['מזומן', 'יורו', 'cash', 'EUR'],
 ];
+const nwTemplate = n => { for (const [grp, name, type, cur, auto] of NW_TEMPLATE) n.acc.push({id: nwId(), grp, name, type, cur, ...(auto ? {auto} : {})}); };
 const eurRate = () => liveEur || Number(S.nw && S.nw.eur) || 4;
 const nwData = () => S.nw || (S.nw = {acc: [], snaps: []});
 const nwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1034,6 +1035,8 @@ function nwAddSnap(){
   N.snaps.push({id: nwId(), date: today(), v, fx: +fxRate().toFixed(4), eur: +eurRate().toFixed(4), note: '', live: 1});
 }
 function wealthPage(){
+  // first visit: start with the ready list of accounts and an empty row for today (not when sync is on, so it never competes with synced data)
+  if (!S.nw && !SYNC.token){ S.nw = {acc: [], snaps: []}; nwTemplate(S.nw); S.nw.snaps.push({id: nwId(), date: today(), v: {}, fx: +fxRate().toFixed(4), eur: +eurRate().toFixed(4), note: ''}); }
   nwSyncAuto();
   const N = S.nw || {acc: [], snaps: []}, rows = nwSorted();
   const rates = `<div class="nwrates">שערים היום: <span dir="ltr">$1 = ₪${fxRate().toFixed(3)}</span> · ${liveEur ? `<span dir="ltr">€1 = ₪${liveEur.toFixed(3)}</span>` : `<label class="chk" for="nwEur">€1 = ₪</label><input id="nwEur" type="number" step="0.001" min="0" value="${esc(+eurRate().toFixed(4))}">`}</div>`;
@@ -1168,7 +1171,7 @@ app.addEventListener('click', e => {
   if (t.dataset.view){ if (t.dataset.view !== VIEW){ setView(t.dataset.view); const n = app.querySelector('.vtabs'); if (n && n.getBoundingClientRect().top < 0) n.scrollIntoView(); } return; }
   if (t.dataset.nwsplit){ nwSplit = t.dataset.nwsplit; render(true); return; }
   const N = S.nw;
-  if (t.id === 'nwTpl'){ const n = nwData(); for (const [grp, name, type, cur, auto] of NW_TEMPLATE) n.acc.push({id: nwId(), grp, name, type, cur, ...(auto ? {auto} : {})}); nwAccOpen = true; render(true); save(); return; }
+  if (t.id === 'nwTpl'){ nwTemplate(nwData()); nwAccOpen = true; render(true); save(); return; }
   if (t.id === 'nwAddAcc'){
     const n = nwData(), last = n.acc[n.acc.length - 1];
     n.acc.push({id: nwId(), grp: last ? last.grp || '' : '', name: '', type: 'cash', cur: 'ILS'}); nwAccOpen = true; render(true); save();
