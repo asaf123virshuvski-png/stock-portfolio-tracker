@@ -1722,7 +1722,10 @@ function historySeries(){
   const wk = date => { if (date < D[0]) return 0; let lo = 0, hi = n - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (D[m] <= date) lo = m; else hi = m - 1; } return lo; };
   const at = (sym, i) => { const a = HIST.s[sym]; if (!a) return null; for (let j = i; j >= 0 && j > i - 10; j--) if (a[j] != null) return a[j]; return null; };
   const pos = {}, last = {}, pts = []; let units = 0, k = 0, fl = 0;
-  const apply = t => {
+  // a trade typed before a later split doesn't match the split-adjusted closes: if its price is ~k times that week's close (k = 2, 3, 4…), count it as k times the shares at 1/k the price
+  const splitK = (t, w) => { const c = at(t.sym, w); if (!c || !t.price) return 1; const r = t.price / c; if (r < 1.8) return 1; const k = Math.round(r); return Math.abs(r / k - 1) < 0.12 ? k : 1; };
+  const apply = t0 => {
+    const k = splitK(t0, wk(t0.date)), t = k === 1 ? t0 : {...t0, qty: t0.qty * k, price: t0.price / k};
     const p = pos[t.sym] ||= {q: 0, c: 0}; last[t.sym] = t.price;
     const sp = at('SPY', wk(t.date));
     if (t.type === 'buy'){ const amt = t.qty * t.price + (t.fee || 0); p.q += t.qty; p.c += amt; fl += amt; if (sp) units += amt / sp; }
@@ -1731,10 +1734,10 @@ function historySeries(){
   for (let i = wk(txs[0].date); i < n; i++){
     const end = i + 1 < n ? D[i + 1] : '9999';
     while (k < txs.length && txs[k].date < end) apply(txs[k++]);
-    let v = 0, c = 0;
-    for (const [sym, p] of Object.entries(pos)) if (p.q > 0){ v += p.q * (at(sym, i) ?? last[sym]); c += p.c; }
+    let v = 0, c = 0; const q = {};
+    for (const [sym, p] of Object.entries(pos)) if (p.q > 0){ const pr = at(sym, i) ?? last[sym]; v += p.q * pr; c += p.c; q[sym] = [p.q, p.q * pr]; }
     const sp = at('SPY', i);
-    pts.push({d: D[i], v, c, s: sp ? units * sp : null, sp, f: fl}); fl = 0;
+    pts.push({d: D[i], v, c, s: sp ? units * sp : null, sp, f: fl, q}); fl = 0;
   }
   while (k < txs.length) apply(txs[k++]);
   // today, with live prices
@@ -1747,14 +1750,26 @@ function historySeries(){
 }
 // calendar-year returns: time-weighted (buys/sells don't count as gains), chained week by week; S&P 500 = SPY price over the same weeks
 function yearlyReturns(all){
-  const Y = {}, ord = [];
+  // a weekly bar dated d closes up to 6 days later; when a bar crosses New Year, split it at the exact year-end close (HIST.ye)
+  const YE = HIST.ye || {}, Y = {}, ord = [];
+  const endOf = p => p.now ? p.d : new Date(Date.parse(p.d) + 6 * 864e5).toISOString().slice(0, 10);
+  const add = (yr, m, sp, from, to, now) => {
+    if (!Y[yr]){ Y[yr] = {y: yr, m: 1, s: 1, from}; ord.push(yr); }
+    if (isFinite(m) && m > 0) Y[yr].m *= m;
+    if (isFinite(sp) && sp > 0) Y[yr].s *= sp;
+    Y[yr].to = to; Y[yr].now = !!now;
+  };
   for (let i = 1; i < all.length; i++){
-    const a = all[i - 1], b = all[i], yr = b.d.slice(0, 4);
-    if (!Y[yr]){ Y[yr] = {y: yr, m: 1, s: 1, from: a.d}; ord.push(yr); }
-    const den = a.v + b.f;
-    if (den > 1e-6) Y[yr].m *= b.v / den;
-    if (a.sp && b.sp) Y[yr].s *= b.sp / a.sp;
-    Y[yr].to = b.d; Y[yr].now = !!b.now;
+    const a = all[i - 1], b = all[i], ya = endOf(a).slice(0, 4), yb = endOf(b).slice(0, 4);
+    const den = a.v + b.f, rm = den > 1e-6 ? b.v / den : 1, rs = a.sp && b.sp ? b.sp / a.sp : 1;
+    if (ya === yb){ add(yb, rm, rs, endOf(a), endOf(b), b.now); continue; }
+    // value at the year-end close of what was held at bar a (a symbol without a year-end close keeps its bar-a value)
+    let vye = 0, any = false;
+    for (const [sym, [q, pv]] of Object.entries(a.q || {})){ const c = (YE[sym] || {})[ya]; if (c != null){ vye += q * c; any = true; } else vye += pv; }
+    if (!any || a.v <= 1e-6) vye = a.v;
+    const sye = (YE.SPY || {})[ya] || b.sp || a.sp, d2 = vye + b.f;
+    add(ya, a.v > 1e-6 ? vye / a.v : 1, a.sp && sye ? sye / a.sp : 1, endOf(a), ya + '-12-31');
+    add(yb, d2 > 1e-6 ? b.v / d2 : 1, b.sp && sye ? b.sp / sye : 1, ya + '-12-31', endOf(b), b.now);
   }
   return ord.map(y => ({...Y[y], m: Y[y].m - 1, s: Y[y].s - 1}));
 }
@@ -1762,7 +1777,7 @@ let HYR_OPEN = false;
 app.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('hyears')) HYR_OPEN = d.open; }, true);
 function yearsTable(all){
   const rows = yearlyReturns(all); if (!rows.length) return '';
-  const first = all[0].d.slice(0, 4);
+  const first = rows[0].y;
   let tm = 1, ts = 1; rows.forEach(r => { tm *= 1 + r.m; ts *= 1 + r.s; });
   const tr = (lbl, m, s, note) => { const d = m - s; return `<tr><td>${lbl}${note ? `<div class="nm">${note}</div>` : ''}</td><td class="num ${cls(m)}">${pct(m)}</td><td class="num ${cls(s)}">${pct(s)}</td><td class="num ${cls(d)}">${pct(d)}</td></tr>`; };
   const body = rows.map(r => tr(r.y, r.m, r.s, r.now ? 'מתחילת השנה' : r.y === first && r.from > first + '-01-15' ? 'מהקנייה הראשונה' : '')).join('');
