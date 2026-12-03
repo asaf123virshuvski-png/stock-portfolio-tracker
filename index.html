@@ -968,7 +968,7 @@ function grandCards(list, sales){
   const r = heldCost ? net / heldCost : null;
   const afterTax = value - Math.max(unreal, 0) * TAX;
   return `
-      <div class="card"><div class="lbl">כל התיק: שווי בשקלים</div><div class="val">${fmt(value, 'ILS')}</div><div class="small">עלות ${fmt(heldCost, 'ILS')} · אחרי מס ${fmt(afterTax, 'ILS')}</div></div>
+      <div class="card"><div class="lbl">כל התיק: שווי נטו בשקלים</div><div class="val">${fmt(afterTax, 'ILS')}</div><div class="small">אחרי 25% מס על הרווח · לפני מס ${fmt(value, 'ILS')} · עלות ${fmt(heldCost, 'ILS')}</div></div>
       <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">כל התיק: תשואה נטו בשקלים</div><div class="val">${fmtSigned(net, 'ILS')}</div><div class="small">${pct(r)} מהעלות</div></div>
       <div class="card net tc ${cls(net)} ${tier(r)}"><div class="lbl">כל התיק: תשואה נטו בדולרים</div><div class="val">${fmtSigned(net / fx, 'USD')}</div><div class="small">${pct(r)} מהעלות</div></div>`;
 }
@@ -1406,10 +1406,14 @@ app.addEventListener('click', e => {
 const FS_DEF = {salary: 15000, pct: 20, sg: 3, start: 'nw', startAmt: 0, years: 20, r: [4, 7, 10], inf: 2.5, real: false, addDiv: false};
 const fsPlan = () => { S.plan = S.plan || {}; S.plan.sal = Object.assign({}, FS_DEF, S.plan.sal || {}); if (!Array.isArray(S.plan.sal.r) || S.plan.sal.r.length !== 3) S.plan.sal.r = FS_DEF.r.slice(); return S.plan.sal; };
 const fsNw = () => { const L = nwSorted()[0]; return L && S.nw && S.nw.acc.length ? Math.round(nwSum(L)) : null; };
+// tax still owed on the site's stocks if sold today (25% of the unrealized gain, gains and losses offset), and their value after it
+function siteTaxIls(){ const {pos} = compute(); let u = 0; for (const p of Object.values(pos)) if (p.qty > 0) u += p.cur === 'ILS' ? p.unreal : p.unreal * fxRate(); return Math.max(u, 0) * TAX; }
+const siteNetIls = () => siteValueIls() - siteTaxIls();
 function fsStart(P){
   if (P.start === 'manual') return Number(P.startAmt) || 0;
-  if (P.start === 'site') return siteValueIls();
-  return fsNw() ?? siteValueIls();
+  if (P.start === 'site') return siteNetIls();
+  const nw = fsNw(); // "all money" holds the stocks before tax when its accounts follow the site
+  return nw != null ? nw - (S.nw.acc.some(a => a.auto) ? siteTaxIls() : 0) : siteNetIls();
 }
 const FS_COL = ['var(--c2)', 'var(--c1)', 'var(--c3)'];
 function fsRun(P){
@@ -1526,7 +1530,7 @@ function fiRun(ov){
   const mult = (FI_RULES.find(r => r[0] === +P.rule) || FI_RULES[0])[2] * (P.tax ? FI_TAX : 1);
   const inf = (Number(SP.inf) || 0) / 100, fx = fxRate();
   const target0 = (Number(P.exp) || 0) * 12 * mult;
-  const stocks0 = P.stk === 'manual' ? Number(P.stkAmt) || 0 : siteValueIls(), other0 = fiOther(P, P.stk === 'manual' ? siteValueIls() : stocks0);
+  const stocks0 = P.stk === 'manual' ? Number(P.stkAmt) || 0 : siteNetIls(), other0 = fiOther(P, siteValueIls());
   // dividends include the extra money from the dividend sliders (one-time + monthly), which also joins the stocks; with DRIP they buy more stock (and more dividends), without it they pile up as cash in the other money
   const div = fcRun(Object.assign({}, DP, {years: Y})), drip = !!DP.drip, xNow = (Number(DP.extra) || 0) * fx, xMon = (Number(DP.monthly) || 0) * fx;
   const pg = Math.pow(1 + (Number(P.pg) || 0) / 100, 1 / 12) - 1, og = Math.pow(1 + (Number(P.og) || 0) / 100, 1 / 12) - 1;
@@ -1633,7 +1637,7 @@ function fiPage(){
       </div>
       <div class="figrp"><h3><b>3</b> מאיפה הכסף מגיע</h3>
         <ul class="fifrom">
-          <li><span>המניות${fiTip('שווי המניות והקרנות שמשקיעים בבורסה. "מהאתר" לוקח את השווי מלשונית המניות. אם לא הכנסת מניות לאתר, בחר "ידני" והקלד את השווי בשקלים. את הדיבידנד מגדירים בחלק "דיבידנדים" (שם אפשר להקליד אותו ידנית).')}</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
+          <li><span>המניות (נטו)${fiTip('שווי המניות והקרנות שמשקיעים בבורסה. "מהאתר" לוקח את השווי מלשונית המניות, נטו אחרי 25% מס על הרווח שעוד לא מומש. אם לא הכנסת מניות לאתר, בחר "ידני" והקלד את השווי בשקלים. את הדיבידנד מגדירים בחלק "דיבידנדים" (שם אפשר להקליד אותו ידנית).')}</span><b dir="ltr">${fmt(R.stocks0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('stk', 'site', 'מהאתר')}${chip('stk', 'manual', 'ידני')}</div>${P.stk === 'manual' ? inp('stkAmt', 1000, 120, ' ₪') : !R.stocks0 ? '<span class="nm">אין מניות באתר, אפשר להקליד ידנית</span>' : ''}</li>
           <li><span>שאר הכספים${fiTip('כל הכסף שאינו המניות: פנסיה, קופת גמל, קרן השתלמות, עו"ש, פיקדונות וכו׳. "מ\'כל הכספים\'" לוקח את הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}<div class="nm">פנסיה, קופת גמל, קרן השתלמות, עו"ש וכו׳</div></span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
@@ -1683,7 +1687,7 @@ app.addEventListener('click', e => {
   const P = fiPlan(), k = b.dataset.fik, v = b.dataset.fiv;
   P[k] = k === 'other' || k === 'stk' ? v : +v;
   if (k === 'other' && v === 'manual' && !P.otherAmt) P.otherAmt = fiOther({other: 'nw'}, siteValueIls());
-  if (k === 'stk' && v === 'manual' && !P.stkAmt) P.stkAmt = Math.round(siteValueIls());
+  if (k === 'stk' && v === 'manual' && !P.stkAmt) P.stkAmt = Math.round(siteNetIls());
   render(true); save();
 });
 
@@ -2066,7 +2070,7 @@ const INFO = {
   'תשואה כוללת (נטו + דיבידנדים)': 'רווח/הפסד אחרי 25% מס על מה שמוחזק, ועוד כל הדיבידנדים (גם של מניות שנמכרו). לא כולל רווח שכבר מומש. האחוז: מתוך העלות של מה שמוחזק.',
   'שווי המניות בשקלים': 'כמות כפול המחיר הנוכחי שהזנת, לכל המניות בשקלים שבידיך. מתחת: כמה שילמת עליהן כולל עמלות.',
   'רווח נטו אחרי 25% מס (שקלים)': 'שווי פחות עלות של מניות השקלים שבידיך, כפול 0.75. לא כולל דיבידנדים ומכירות. האחוז: מתוך העלות.',
-  'כל התיק: שווי בשקלים': 'שווי כל המניות שבידיך, בדולרים ובשקלים יחד. הדולרים מומרים לפי השער שבכותרת השורה. "אחרי מס": השווי פחות 25% מהרווח שעוד לא מומש.',
+  'כל התיק: שווי נטו בשקלים': 'כמה יישאר לך אם תמכור היום את כל המניות, בדולרים ובשקלים יחד: השווי פחות 25% מס על הרווח שעוד לא מומש. הדולרים מומרים לפי השער שבכותרת השורה. זה גם הסכום שהתחזיות משתמשות בו.',
   'כל התיק: תשואה נטו בשקלים': 'רווח/הפסד אחרי 25% מס על כל מה שמוחזק, ועוד כל הדיבידנדים, בדולרים ובשקלים יחד, מומר לשקלים. לא כולל רווח שכבר מומש. האחוז: מתוך העלות של מה שמוחזק.',
   'כל התיק: תשואה נטו בדולרים': 'אותה תשואה נטו של כל התיק, מחולקת בשער הדולר שבכותרת השורה.',
   'המובילה היום': 'המניה שעלתה הכי הרבה באחוזים היום, מסגירת אתמול.',
