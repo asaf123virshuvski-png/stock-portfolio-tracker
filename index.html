@@ -274,6 +274,15 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .hsum > div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .hsum .lbl{font-size:12.5px;color:var(--muted)}
 .hsum .v{font-size:19px;font-weight:600;direction:ltr;text-align:right}
+.hyears{margin-top:10px;border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
+.hyears > summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500}
+.hyears[open] > summary{margin-bottom:8px}
+.hyt{width:100%;font-size:13.5px}
+.hyt td,.hyt th{padding:5px 8px}
+.hyt tfoot td{font-weight:600;border-top:1px solid var(--line)}
+.hyt .nm{font-size:11.5px;color:var(--muted);font-weight:400}
+.hyn{font-size:12px;color:var(--muted);margin-top:6px}
+@media (max-width:560px){.hyears{padding:8px}.hyt{font-size:12.5px}.hyt td,.hyt th{padding:5px 3px}}
 .divtable .toolbar .nm{font-size:13px;color:var(--muted)}
 .divtable .toolbar .nm b{color:var(--ink);direction:ltr;unicode-bidi:isolate}
 .yl{display:inline-flex;align-items:center;gap:6px;direction:ltr;font-weight:600;padding:2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
@@ -1712,12 +1721,12 @@ function historySeries(){
   const D = HIST.d, n = D.length;
   const wk = date => { if (date < D[0]) return 0; let lo = 0, hi = n - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (D[m] <= date) lo = m; else hi = m - 1; } return lo; };
   const at = (sym, i) => { const a = HIST.s[sym]; if (!a) return null; for (let j = i; j >= 0 && j > i - 10; j--) if (a[j] != null) return a[j]; return null; };
-  const pos = {}, last = {}, pts = []; let units = 0, k = 0;
+  const pos = {}, last = {}, pts = []; let units = 0, k = 0, fl = 0;
   const apply = t => {
     const p = pos[t.sym] ||= {q: 0, c: 0}; last[t.sym] = t.price;
     const sp = at('SPY', wk(t.date));
-    if (t.type === 'buy'){ const amt = t.qty * t.price + (t.fee || 0); p.q += t.qty; p.c += amt; if (sp) units += amt / sp; }
-    else { const avg = p.q > 0 ? p.c / p.q : 0; p.c -= avg * t.qty; p.q -= t.qty; if (p.q < 1e-9){ p.q = 0; p.c = 0; } if (sp) units = Math.max(0, units - (t.qty * t.price - (t.fee || 0)) / sp); }
+    if (t.type === 'buy'){ const amt = t.qty * t.price + (t.fee || 0); p.q += t.qty; p.c += amt; fl += amt; if (sp) units += amt / sp; }
+    else { const avg = p.q > 0 ? p.c / p.q : 0; p.c -= avg * t.qty; p.q -= t.qty; if (p.q < 1e-9){ p.q = 0; p.c = 0; } fl -= t.qty * t.price - (t.fee || 0); if (sp) units = Math.max(0, units - (t.qty * t.price - (t.fee || 0)) / sp); }
   };
   for (let i = wk(txs[0].date); i < n; i++){
     const end = i + 1 < n ? D[i + 1] : '9999';
@@ -1725,7 +1734,7 @@ function historySeries(){
     let v = 0, c = 0;
     for (const [sym, p] of Object.entries(pos)) if (p.q > 0){ v += p.q * (at(sym, i) ?? last[sym]); c += p.c; }
     const sp = at('SPY', i);
-    pts.push({d: D[i], v, c, s: sp ? units * sp : null});
+    pts.push({d: D[i], v, c, s: sp ? units * sp : null, sp, f: fl}); fl = 0;
   }
   while (k < txs.length) apply(txs[k++]);
   // today, with live prices
@@ -1733,8 +1742,35 @@ function historySeries(){
   let v = 0, c = 0;
   for (const p of Object.values(P)) if (p.qty > 0 && p.cur !== 'ILS'){ v += p.value; c += p.cost; }
   const spyNow = (Q.SPY && Q.SPY.price) || (pts.length ? at('SPY', n - 1) : null);
-  pts.push({d: today(), v, c, s: spyNow ? units * spyNow : null, now: true});
+  pts.push({d: today(), v, c, s: spyNow ? units * spyNow : null, sp: spyNow, f: fl, now: true});
   return pts;
+}
+// calendar-year returns: time-weighted (buys/sells don't count as gains), chained week by week; S&P 500 = SPY price over the same weeks
+function yearlyReturns(all){
+  const Y = {}, ord = [];
+  for (let i = 1; i < all.length; i++){
+    const a = all[i - 1], b = all[i], yr = b.d.slice(0, 4);
+    if (!Y[yr]){ Y[yr] = {y: yr, m: 1, s: 1, from: a.d}; ord.push(yr); }
+    const den = a.v + b.f;
+    if (den > 1e-6) Y[yr].m *= b.v / den;
+    if (a.sp && b.sp) Y[yr].s *= b.sp / a.sp;
+    Y[yr].to = b.d; Y[yr].now = !!b.now;
+  }
+  return ord.map(y => ({...Y[y], m: Y[y].m - 1, s: Y[y].s - 1}));
+}
+let HYR_OPEN = false;
+app.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('hyears')) HYR_OPEN = d.open; }, true);
+function yearsTable(all){
+  const rows = yearlyReturns(all); if (!rows.length) return '';
+  const first = all[0].d.slice(0, 4);
+  let tm = 1, ts = 1; rows.forEach(r => { tm *= 1 + r.m; ts *= 1 + r.s; });
+  const tr = (lbl, m, s, note) => { const d = m - s; return `<tr><td>${lbl}${note ? `<div class="nm">${note}</div>` : ''}</td><td class="num ${cls(m)}">${pct(m)}</td><td class="num ${cls(s)}">${pct(s)}</td><td class="num ${cls(d)}">${pct(d)}</td></tr>`; };
+  const body = rows.map(r => tr(r.y, r.m, r.s, r.now ? 'מתחילת השנה' : r.y === first && r.from > first + '-01-15' ? 'מהקנייה הראשונה' : '')).join('');
+  const wins = rows.filter(r => r.m > r.s).length;
+  return `<details class="hyears"${HYR_OPEN ? ' open' : ''}><summary>תשואה לפי שנה מול S&P 500 <span class="nm">· ניצחת את המדד ב-${wins} מתוך ${rows.length} שנים</span></summary>
+    <div class="tablewrap"><table class="hyt"><thead><tr><th>שנה</th><th class="num">התיק שלך</th><th class="num">S&P 500</th><th class="num">הפרש</th></tr></thead>
+    <tbody>${body}</tbody><tfoot>${tr('כל התקופה', tm - 1, ts - 1, '')}</tfoot></table></div>
+    <div class="nm hyn">תשואה משוקללת זמן: קניות ומכירות לא נספרות כרווח, רק שינוי המחירים של מה שהחזקת. לפי מחירי סגירה שבועיים, בלי דיבידנדים ובלי מניות בשקלים.</div></details>`;
 }
 const kfmt = v => { const a = Math.abs(v); return (v < 0 ? '-$' : '$') + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a)); };
 function histPanel(){
@@ -1770,7 +1806,7 @@ function histPanel(){
       <div><div class="lbl">שווי התיק היום</div><div class="v">${fmt(e.v, 'USD')}</div><div class="nm">עלות ${fmt(e.c, 'USD')}</div></div>
       <div><div class="lbl">אותו כסף ב-S&P 500</div><div class="v">${e.s != null ? fmt(e.s, 'USD') : '—'}</div><div class="nm">באותם ימים ובאותם סכומים</div></div>
       <div><div class="lbl">ההפרש</div><div class="v ${cls(diff)}">${diff != null ? fmtSigned(diff, 'USD') : '—'}</div><div class="nm">${diff == null ? '' : diff >= 0 ? 'לטובת התיק שלך' : 'לטובת המדד'}</div></div>
-    </div></div>`;
+    </div>${yearsTable(all)}</div>`;
 }
 function histHover(ev){
   const hit = ev.target.closest && ev.target.closest('.hhit'); const wrap = app.querySelector('.hwrap'); if (!wrap || !HCH) return;
