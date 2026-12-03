@@ -476,6 +476,7 @@ ul.fifrom b{font-variant-numeric:tabular-nums}
 .lotbtn{float:right;margin-left:4px;padding:2px 2px 0}
 .lotd{font-size:12px;color:var(--muted)}
 tr.lot td{font-size:13px}
+.fcwhen{font:inherit;font-size:13px;padding:2px 6px;border-radius:8px;margin-inline-start:4px}
 .salink{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)}
 .salink:hover{color:var(--accent);border-bottom-color:var(--accent)}
 @media(max-width:979px){#fc .fcsl{order:-1}}
@@ -1218,7 +1219,7 @@ app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches
 
 // ---- "תחזיות": assumptions and projections. Part 1: dividends ----
 // S.plan = {app: {fwd, yld, yoc, g12, g5, years: {year: amount}, months: [12 amounts]}, div: {src, base, g, y, extra, monthly, years, drip, tax}}
-const FC_DEF = {src: 'site', base: 0, g: 5, y: 3.5, extra: 0, monthly: 0, years: 10, drip: false, tax: true};
+const FC_DEF = {src: 'site', base: 0, g: 5, y: 3.5, extra: 0, when: 0, monthly: 0, years: 10, drip: false, tax: true};
 const fcPlan = () => { S.plan = S.plan || {}; S.plan.div = Object.assign({}, FC_DEF, S.plan.div || {}); return S.plan.div; };
 function fcSiteFwd(){ // next 12 months of dividends from the dollar holdings, after 25% tax (needs history.json)
   if (!HIST || !HIST.div) return null;
@@ -1247,19 +1248,22 @@ function fcBase(P){
 function fcRun(P){
   const B0 = fcBase(P), g = (Number(P.g) || 0) / 100, nf = P.tax ? 1 - DIV_TAX : 1, y = (Number(P.y) || 0) / 100 * nf;
   const gm = Math.pow(1 + g, 1 / 12), Y = Math.max(1, Math.min(40, Number(P.years) || 10));
-  let B = B0, N = (Number(P.extra) || 0) * y, put = Number(P.extra) || 0;
-  const N0 = N, years = [];
+  // the one-time amount goes in now (when = 0) or at the start of the year chosen (when = years from now)
+  const X = Number(P.extra) || 0, w = Math.max(0, Number(P.when) || 0);
+  let B = B0, N = w ? 0 : X * y, put = w ? 0 : X;
+  const N0 = N, NX = X * y, years = [];
   for (let t = 1; t <= Y; t++){
     let rb = 0, rn = 0;
     for (let m = 0; m < 12; m++){
       B *= gm; N *= gm;
+      if (w && t === w && m === 0){ N += X * y; put += X; }
       if (P.monthly > 0){ N += P.monthly * y; put += Number(P.monthly); }
       rb += B / 12; rn += N / 12;
       if (P.drip){ const inc = (B + N) / 12; N += inc * y; }
     }
     years.push({t, base: rb, add: rn, runB: B, runN: N, put});
   }
-  return {B0, N0, years, y, nf};
+  return {B0, N0, NX, w, years, y, nf};
 }
 const fcK = v => { const a = Math.abs(v); return '$' + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? Math.round(a / 1e3) + 'K' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'K' : Math.round(a)); };
 // the forecast tab: three answers on top (each opens its part), then only the chosen part
@@ -1320,7 +1324,7 @@ function fcPage(){
         ${appBox}`)}
       </div>
       <div class="fcsl">
-        <label class="fcs"><span class="fl">אם אכניס עוד עכשיו</span><b id="fcExtraV" dir="ltr">${fmt(+P.extra, 'USD', 0)}</b>
+        <label class="fcs"><span class="fl">אם אכניס עוד <select class="fcin fcwhen" data-fc="when" aria-label="מתי">${Array.from({length: 31}, (_, i) => `<option value="${i}" ${+P.when === i ? 'selected' : ''}>${i ? 'ב-' + (new Date().getFullYear() + i) : 'עכשיו'}</option>`).join('')}</select></span><b id="fcExtraV" dir="ltr">${fmt(+P.extra, 'USD', 0)}</b>
           <input type="range" class="fcin" data-fc="extra" min="0" max="100000" step="100" value="${esc(P.extra)}"></label>
         <label class="fcs"><span class="fl">ועוד כל חודש</span><b id="fcMonthlyV" dir="ltr">${fmt(+P.monthly, 'USD', 0)}</b>
           <input type="range" class="fcin" data-fc="monthly" min="0" max="10000" step="100" value="${esc(P.monthly)}"></label>
@@ -1331,7 +1335,7 @@ function fcPage(){
   </div>`;
 }
 function fcOut(P){
-  const r = fcRun(P), Y = r.years, last = Y[Y.length - 1], now = r.B0 / 12, plus = r.N0 / 12, total = now + plus;
+  const r = fcRun(P), Y = r.years, last = Y[Y.length - 1], now = r.B0 / 12, plus = r.NX / 12, total = now + plus, wy = new Date().getFullYear() + (r.w || 0);
   const fut = (last.runB + last.runN) / 12, sum = Y.reduce((a, x) => a + x.base + x.add, 0), yr0 = new Date().getFullYear();
   const max = Math.max(fut, total, 1);
   const bar = (lbl, a, b, sub) => `<div class="fcbar"><div class="fbl"><span>${lbl}</span><b dir="ltr">${fmt(a + b, 'USD', 0)}</b></div>
@@ -1353,7 +1357,7 @@ function fcOut(P){
   const target = (+P.target || 0);
   return `<div class="fcbars">
       ${bar('דיבידנד חודשי היום', now, 0, `${fmt(now * fxRate(), 'ILS', 0)} בחודש`)}
-      ${plus > 0.5 ? bar('עם ההשקעה הנוספת', now, plus, `+${fmt(plus, 'USD', 0)} בחודש מ-${fmt(+P.extra, 'USD', 0)} · ${fmt(total * fxRate(), 'ILS', 0)} בחודש`) : ''}
+      ${plus > 0.5 ? bar(r.w ? `עם ההשקעה הנוספת ב-${wy}` : 'עם ההשקעה הנוספת', now, plus, `+${fmt(plus, 'USD', 0)} בחודש מ-${fmt(+P.extra, 'USD', 0)} · ${fmt(total * fxRate(), 'ILS', 0)} בחודש`) : ''}
       ${bar(`בעוד ${n} שנים (${yr0 + n})`, last.runB / 12, last.runN / 12, `${fmt(fut * fxRate(), 'ILS', 0)} בחודש בשער של היום${last.put ? ` · הכנסת ${fmt(last.put, 'USD', 0)} כסף חדש` : ''}`)}
     </div>
     <div class="hleg" style="margin-top:12px"><span><i style="background:var(--c1)"></i>ההכנסה של היום, עם צמיחה</span>${Y.some(x => x.add > 0.5) ? '<span><i style="background:var(--c3)"></i>מהכסף החדש</span>' : ''}</div>
@@ -1527,11 +1531,13 @@ function fiRun(ov){
   const div = fcRun(Object.assign({}, DP, {years: Y})), drip = !!DP.drip, xNow = (Number(DP.extra) || 0) * fx, xMon = (Number(DP.monthly) || 0) * fx;
   const pg = Math.pow(1 + (Number(P.pg) || 0) / 100, 1 / 12) - 1, og = Math.pow(1 + (Number(P.og) || 0) / 100, 1 / 12) - 1;
   const rsY = Number(SP.r[P.ri] ?? SP.r[1]) || 0, rs = Math.pow(1 + rsY / 100, 1 / 12) - 1;
-  let s = stocks0 + xNow, o = other0, v = 0, sal = Number(SP.salary) || 0;
+  const xw = Math.max(0, Number(DP.when) || 0);
+  let s = stocks0 + (xw ? 0 : xNow), o = other0, v = 0, sal = Number(SP.salary) || 0;
   const rows = [], yr0 = new Date().getFullYear();
   for (let t = 1; t <= Y; t++){
     let dep = 0, dv = 0, gr = 0, d0 = (div.years[t - 1].base + div.years[t - 1].add) * fx / 12;
     for (let m = 0; m < 12; m++){
+      if (xw && t === xw && m === 0) s += xNow;
       const gS = s * pg; s += gS + xMon + (drip ? d0 : 0); gr += gS; dv += d0; dep += xMon;
       o += o * og + (drip ? 0 : d0);
       const dp = sal * pct / 100; v = v * (1 + rs) + dp; dep += dp;
@@ -1545,13 +1551,13 @@ function fiRun(ov){
   const age = Number(P.age) || 0, blended = (() => { const a = stocks0 + other0; return a ? ((stocks0 * ((Number(P.pg) || 0) + (div.B0 * fx / (stocks0 || 1)) * 100)) + other0 * (Number(P.og) || 0)) / a / 100 : (Number(P.pg) || 0) / 100; })();
   const yrsToCoast = age ? Math.max(0, (Number(P.coastAge) || 60) - age) : null;
   const coast = yrsToCoast != null ? target0 * Math.pow(1 + inf, yrsToCoast) / Math.pow(1 + blended, yrsToCoast) : null;
-  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, coast, yrsToCoast, blended, rsY, mult, div0: (div.years[0].base + div.years[0].add) * fx};
+  return {P, SP, Y, rows, hit, target0, start: stocks0 + other0, stocks0, other0, xNow, xMon, xw, coast, yrsToCoast, blended, rsY, mult, div0: (div.years[0].base + div.years[0].add) * fx};
 }
 let FI_PICK = null, FI_ALL = false;
 function fiNeed(R, t){
   const r = R.rows[t - 1], gap = r.target - r.total, DP = fcPlan(), fx = fxRate() || 1, SP = R.SP, pct = Number(SP.pct) || 0;
   const at = ov => fiRun(ov).rows[t - 1].total - r.total;
-  const one = gap > 0 ? gap / (at({dp: {extra: (Number(DP.extra) || 0) + 10000}}) / (10000 * fx)) : 0;
+  const one = gap > 0 ? gap / ((fiRun({dp: {extra: 10000, when: 0}}).rows[t - 1].total - fiRun({dp: {extra: 0}}).rows[t - 1].total) / (10000 * fx)) : 0;
   const mon = gap > 0 ? gap / (at({dp: {monthly: (Number(DP.monthly) || 0) + 100}}) / (100 * fx)) : 0;
   const perPct = Number(SP.salary) > 0 ? at({pct: pct + 1}) : 0;
   const needPct = gap > 0 && perPct > 0 ? pct + gap / perPct : null;
@@ -1631,7 +1637,7 @@ function fiPage(){
           <li class="chips"><div class="rchips">${chip('stk', 'site', 'מהאתר')}${chip('stk', 'manual', 'ידני')}</div>${P.stk === 'manual' ? inp('stkAmt', 1000, 120, ' ₪') : !R.stocks0 ? '<span class="nm">אין מניות באתר, אפשר להקליד ידנית</span>' : ''}</li>
           <li><span>שאר הכספים${fiTip('כל הכסף שאינו המניות: פנסיה, קופת גמל, קרן השתלמות, עו"ש, פיקדונות וכו׳. "מ\'כל הכספים\'" לוקח את הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}<div class="nm">פנסיה, קופת גמל, קרן השתלמות, עו"ש וכו׳</div></span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
-          ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות עכשיו, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
+          ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות בשנה שבחרת שם, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) + (R.xw ? ` (${new Date().getFullYear() + R.xw})` : '') : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
           <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים": הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם. עם "השקעה מחדש" הוא קונה עוד מניות, ובלי זה נשמר כמזומן.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
           <li><span>גדל כל שנה ב-</span><b dir="ltr">${fcPlan().g}%</b></li>
           <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון": השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
