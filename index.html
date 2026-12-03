@@ -1523,8 +1523,8 @@ function fiRun(ov){
   const inf = (Number(SP.inf) || 0) / 100, fx = fxRate();
   const target0 = (Number(P.exp) || 0) * 12 * mult;
   const stocks0 = P.stk === 'manual' ? Number(P.stkAmt) || 0 : siteValueIls(), other0 = fiOther(P, P.stk === 'manual' ? siteValueIls() : stocks0);
-  // dividends include the extra money from the dividend sliders (one-time + monthly), which also joins the stocks; reinvested here, so no DRIP inside
-  const div = fcRun(Object.assign({}, DP, {years: Y, drip: false})), xNow = (Number(DP.extra) || 0) * fx, xMon = (Number(DP.monthly) || 0) * fx;
+  // dividends include the extra money from the dividend sliders (one-time + monthly), which also joins the stocks; with DRIP they buy more stock (and more dividends), without it they pile up as cash in the other money
+  const div = fcRun(Object.assign({}, DP, {years: Y})), drip = !!DP.drip, xNow = (Number(DP.extra) || 0) * fx, xMon = (Number(DP.monthly) || 0) * fx;
   const pg = Math.pow(1 + (Number(P.pg) || 0) / 100, 1 / 12) - 1, og = Math.pow(1 + (Number(P.og) || 0) / 100, 1 / 12) - 1;
   const rsY = Number(SP.r[P.ri] ?? SP.r[1]) || 0, rs = Math.pow(1 + rsY / 100, 1 / 12) - 1;
   let s = stocks0 + xNow, o = other0, v = 0, sal = Number(SP.salary) || 0;
@@ -1532,8 +1532,8 @@ function fiRun(ov){
   for (let t = 1; t <= Y; t++){
     let dep = 0, dv = 0, gr = 0, d0 = (div.years[t - 1].base + div.years[t - 1].add) * fx / 12;
     for (let m = 0; m < 12; m++){
-      const gS = s * pg; s += gS + d0 + xMon; gr += gS; dv += d0; dep += xMon;
-      o += o * og;
+      const gS = s * pg; s += gS + xMon + (drip ? d0 : 0); gr += gS; dv += d0; dep += xMon;
+      o += o * og + (drip ? 0 : d0);
       const dp = sal * pct / 100; v = v * (1 + rs) + dp; dep += dp;
     }
     sal *= 1 + (Number(SP.sg) || 0) / 100;
@@ -1632,7 +1632,7 @@ function fiPage(){
           <li><span>שאר הכספים${fiTip('כל הכסף שאינו המניות: פנסיה, קופת גמל, קרן השתלמות, עו"ש, פיקדונות וכו׳. "מ\'כל הכספים\'" לוקח את הסכום האחרון בלשונית "כל הכספים", פחות שווי המניות באתר (כדי לא לספור אותן פעמיים). אפשר גם להקליד ידנית.')}<div class="nm">פנסיה, קופת גמל, קרן השתלמות, עו"ש וכו׳</div></span><b dir="ltr">${fmt(R.other0, 'ILS', 0)}</b></li>
           <li class="chips"><div class="rchips">${chip('other', 'nw', 'מ"כל הכספים"')}${chip('other', 'manual', 'ידני')}</div>${P.other === 'manual' ? inp('otherAmt', 1000, 120, ' ₪') : nw == null ? '<span class="nm">אין עדיין נתונים ב"כל הכספים"</span>' : ''}</li>
           ${R.xNow || R.xMon ? `<li><span>השקעה נוספת במניות${fiTip('מהסליידרים בחלק "דיבידנדים": הסכום החד פעמי נכנס למניות עכשיו, והחודשי כל חודש. הם מגדילים גם את הדיבידנדים.')}</span><b dir="ltr">${R.xNow ? fmt(R.xNow, 'ILS', 0) : ''}${R.xNow && R.xMon ? ' + ' : ''}${R.xMon ? fmt(R.xMon, 'ILS', 0) + '/חודש' : ''}</b></li>` : ''}
-          <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים": הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם, ומושקע מחדש במניות.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
+          <li><span>דיבידנד נטו בשנה הקרובה${fiTip('מהתחזית בחלק "דיבידנדים": הדיבידנד של המניות שיש לך היום, ועוד הדיבידנד מההשקעה הנוספת (החד פעמית והחודשית). הוא גדל כל שנה בקצב הצמיחה שבחרת שם. עם "השקעה מחדש" הוא קונה עוד מניות, ובלי זה נשמר כמזומן.')}</span><b dir="ltr">${fmt(R.div0, 'ILS', 0)}</b></li>
           <li><span>גדל כל שנה ב-</span><b dir="ltr">${fcPlan().g}%</b></li>
           <li><span>חיסכון חודשי מהשכר${fiTip('מהחלק "שכר וחיסכון": השכר כפול האחוז שאתה חוסך. השכר עולה כל שנה לפי מה שהגדרת שם.')}</span><b dir="ltr">${fmt((Number(SP.salary) || 0) * (Number(SP.pct) || 0) / 100, 'ILS', 0)}</b></li>
           <li><span>עליית שכר בשנה · אינפלציה</span><b dir="ltr">${SP.sg}% · ${SP.inf}%</b></li>
@@ -1650,7 +1650,7 @@ function fiPage(){
     <div class="tablewrap"><table class="fit"><thead><tr>
       ${th('שנה', 'השנה, והגיל שלך באותה שנה אם מילאת גיל.')}
       ${th('הפקדות', 'כמה כסף חדש נכנס באותה שנה: החיסכון מהשכר (עולה עם השכר) ועוד ההשקעה החודשית מחלק הדיבידנדים.')}
-      ${th('דיבידנדים', 'הדיבידנדים נטו שיתקבלו באותה שנה מהמניות של היום, בשקלים. הם מושקעים מחדש ומגדילים את המניות.')}
+      ${th('דיבידנדים', 'הדיבידנדים נטו שיתקבלו באותה שנה, בשקלים. אם סימנת "השקעה מחדש של הדיבידנדים" בחלק הדיבידנדים, הם קונים עוד מניות ולכן גדלים מהר יותר. אחרת הם נשמרים כמזומן בשאר הכספים.')}
       ${th('עליית המניות', 'בכמה שקלים יעלה שווי המניות באותה שנה לפי אחוז העלייה שבחרת (בלי הדיבידנדים).')}
       ${th('סה"כ כסף', 'כל הכסף בסוף השנה: המניות (כולל דיבידנדים שהושקעו), שאר הכספים עם התשואה שלהם, והחיסכון מהשכר. מתחת: כמה זה שווה בכסף של היום.')}
       ${th('היעד', 'היעד של אותה שנה. הוא עולה עם האינפלציה, כי גם ההוצאות עולות.')}
