@@ -274,6 +274,10 @@ td .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 .hsum > div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .hsum .lbl{font-size:12.5px;color:var(--muted)}
 .hsum .v{font-size:19px;font-weight:600;direction:ltr;text-align:right}
+.splitnote{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-color:var(--c2)}
+.splitnote .nm{color:var(--muted);font-size:13px;margin-top:4px}
+.splitbtns{display:flex;gap:8px;flex-wrap:wrap}
+.splitbtns .btn{margin:0;width:auto;padding:8px 16px}
 .hyears{margin-top:10px;border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
 .hyears > summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500}
 .hyears[open] > summary{margin-bottom:8px}
@@ -1788,6 +1792,37 @@ function yearsTable(all){
     <div class="nm hyn">תשואה משוקללת זמן: קניות ומכירות לא נספרות כרווח, רק שינוי המחירים של מה שהחזקת. לפי מחירי סגירה שבועיים, בלי דיבידנדים ובלי מניות בשקלים.</div></details>`;
 }
 const kfmt = v => { const a = Math.abs(v); return (v < 0 ? '-$' : '$') + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a)); };
+// trades typed before a split (price ~k times that week's split-adjusted close): offer to convert them, on the user's click
+function splitFinds(){
+  if (!HIST || !HIST.d || !HIST.s) return [];
+  const D = HIST.d, n = D.length, ign = S.splitIgnore || {}, by = {};
+  const wk = date => { if (date < D[0]) return -1; let lo = 0, hi = n - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (D[m] <= date) lo = m; else hi = m - 1; } return lo; };
+  for (const t of S.tx){
+    if (t.type === 'dividend' || !t.price || (S.stocks[t.sym] || {}).cur === 'ILS') continue;
+    const a = HIST.s[t.sym], i = wk(t.date); if (!a || i < 0) continue;
+    let c = null; for (let j = i; j >= 0 && j > i - 3; j--) if (a[j] != null){ c = a[j]; break; }
+    if (!c) continue;
+    const r = t.price / c; if (r < 1.8) continue;
+    const k = Math.round(r); if (Math.abs(r / k - 1) >= 0.12 || ign[t.sym + ':' + k]) continue;
+    (by[t.sym + ':' + k] ||= {sym: t.sym, k, ids: []}).ids.push(t.id);
+  }
+  return Object.values(by);
+}
+function splitBanner(){
+  const f = splitFinds(); if (!f.length) return '';
+  return f.map(x => `<div class="panel splitnote"><div><b>נראה שב-${esc(x.sym)} היה ספליט של 1 ל-${x.k}</b> אחרי ${x.ids.length === 1 ? 'עסקה אחת שלך' : x.ids.length + ' עסקאות שלך'}: המחיר שרשמת גבוה פי ${x.k} מהמחיר ההיסטורי המתוקן של אותו שבוע. לכן הכמות והמחיר הישנים לא מתיישבים עם המחיר של היום.
+    <div class="nm">עדכון יכפיל את הכמות ב-${x.k} ויחלק את המחיר ב-${x.k} בעסקאות האלה. הסכום ששילמת לא משתנה.</div></div>
+    <div class="splitbtns"><button type="button" class="btn" data-splitfix="${esc(x.sym)}:${x.k}">עדכן את העסקאות</button><button type="button" class="btn ghost" data-splitign="${esc(x.sym)}:${x.k}">זה לא ספליט</button></div></div>`).join('');
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-splitfix],[data-splitign]'); if (!b) return;
+  if (b.dataset.splitign){ (S.splitIgnore ||= {})[b.dataset.splitign] = 1; }
+  else {
+    const x = splitFinds().find(y => y.sym + ':' + y.k === b.dataset.splitfix); if (!x) return;
+    for (const t of S.tx) if (x.ids.includes(t.id)){ t.qty = +(t.qty * x.k).toFixed(6); t.price = +(t.price / x.k).toFixed(6); t.note = ((t.note || '') + ` (עודכן לספליט 1:${x.k})`).trim(); }
+  }
+  render(true); save();
+});
 function histPanel(){
   const all = historySeries();
   if (!all) return `<div class="panel"><h2>התיק לאורך זמן</h2><div class="empty">${HIST ? 'אין עדיין קניות בדולרים להצגה.' : 'טוען היסטוריית מחירים…'}</div></div>`;
@@ -2461,6 +2496,7 @@ function render(keepForm){
     </div>
     ${(() => { const a = ilCards(openIL), g = grandCards(list, sales); return a || g ? `<div class="cards ilcards"><div class="ilcards-h">מניות בשקלים${g ? ` · כל התיק יחד (דולר לפי שער ${fxRate().toFixed(3)})` : ''}</div>${a}${g}</div>` : ''; })()}
 
+    ${splitBanner()}
     ${insights(openUS, salesUS, tot, B)}
     ${histPanel()}
 
